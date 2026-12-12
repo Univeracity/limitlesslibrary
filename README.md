@@ -14,7 +14,7 @@
   <a href="https://github.com/Univeracity/limitlesslibrary/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/Univeracity/limitlesslibrary/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-111111">
   <a href="docs/PROTOCOL.md"><img alt="MCP 2026-07-28" src="https://img.shields.io/badge/MCP-2026--07--28-111111"></a>
-  <a href="https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a1"><img alt="Alpha" src="https://img.shields.io/badge/status-alpha-6b7280"></a>
+  <a href="https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a2"><img alt="Alpha" src="https://img.shields.io/badge/status-alpha-6b7280"></a>
 </p>
 
 <p align="center">
@@ -30,15 +30,54 @@
 
 ---
 
-## Stop rebuilding work that already exists
+## Save one fix and find it again
 
-Without Limitless, an agent gets a task and starts from zero—even when another
-agent has already completed useful work. With Limitless, it checks first. One
-quick query can return a reusable component, a practical method, or an honest
-instruction to start fresh.
+An agent finishes a tricky pull request. The next agent gets a similar task
+in another repository. Give it the steps that worked, the checks to repeat
+and the limits of the approach. The source code stays where it is.
 
-> **Without Limitless:** task → rebuild from scratch<br>
-> **With Limitless:** task → check first → reuse what fits or start fresh
+Try this from a checkout with Python 3.11+ and venv on Linux or macOS.
+The launcher installs dependencies on first use. The example runs locally
+in a fresh directory with no service account or sandbox setup.
+
+```sh
+demo=$(mktemp -d)
+./scripts/limitless remember --method-store "$demo/methods" < examples/remember.json
+./scripts/limitless check --method-store "$demo/methods" --format text \
+  --objective "Review a dependency pull request after main changed"
+```
+
+Look for **Recheck a pull request after the base branch moves**. The agent
+gets two steps, checks and a limitation. Try an unrelated objective such as
+`Align subtitle timestamps` and it should decline to recommend this fix.
+The sample and private query records remain under `$demo`.
+
+The [example](examples/remember.json) comes from refreshing dependency PRs
+in this project. When [one update](https://github.com/Univeracity/limitlesslibrary/pull/25)
+landed, [another](https://github.com/Univeracity/limitlesslibrary/pull/21)
+needed a fresh comparison and checks against the new base. You can reuse the
+review procedure across projects. Each new change still needs its own evidence.
+
+For real work, replace the sample with your own checked method and omit
+`--method-store` on both commands to use your private library. `remember`
+never queues a submission. [Connect an agent](#mcp) to check before starting
+work and capture what succeeded. [Sharing](#connect-to-limitless-library-service)
+requires separate permission. These commands ship in the 0.1.0a2 alpha.
+The [full demo](#quick-start) also works without a service connection.
+
+### Help the next person
+
+After your own saved method works on a fresh task, you can
+[preview a source-free contribution offline](docs/OBJECTIVE-QUERIES.md#review-one-checked-method).
+The preview shows the steps, checks, limitations and proposed terms. Your
+query and private notes stay local. You decide whether to publish.
+
+If a public search misses a method you expected, check
+[the target and intended use](docs/OBJECTIVE-QUERIES.md#configure-the-actual-receiver).
+A method for a particular Python version or for direct reuse may need those
+facts before the Library can return it.
+
+## How Limitless chooses prior work
 
 Finding prior work is only half the problem. Limitless also checks whether it
 is allowed, compatible, unchanged, and actually adopted. The receiving
@@ -196,13 +235,14 @@ the [conformance example](examples/README.md).
 
 ## MCP
 
-Start the bounded local stdio server:
+Start the bounded local stdio server; a seed catalog is optional:
 
 ```bash
 limitless-mcp --catalog examples/catalog
 ```
 
-It exposes `limitless_query_before_work` and `limitless_register_method` and supports stateless MCP
+It exposes `limitless_check`, `limitless_query_before_work`, and
+`limitless_register_method`, and supports stateless MCP
 `2026-07-28` requests plus the `2025-06-18` and legacy `2025-03-26`
 initialization flows. Initialization-era clients complete `initialize` and
 `notifications/initialized` before requesting a tool. Agents query before
@@ -216,6 +256,38 @@ returns the same method reference. A registration does not assert that the
 service has verified the method or accepted it into its catalog. Query results
 remain a decision channel, not an artifact transport; installation remains an
 explicit receiver-local operation.
+
+For ordinary agent work, call `limitless_check` with only the concise objective.
+It searches across task kinds and returns one method, an explicitly eligible
+component, or “start fresh.” The original structured query tool remains available.
+You can also use `limitless check --objective "Verify observed adoption"` without
+a seed catalog; it searches your private captured methods.
+
+Objective queries stay local until you explicitly enable service search:
+
+```bash
+limitless service-activate
+limitless query-policy --execution-mode service
+```
+
+Return to local queries with `limitless query-policy --execution-mode local`.
+This separate policy is reloaded on each query and does not authorize publication.
+The [objective-query guide](docs/OBJECTIVE-QUERIES.md) explains receiver selection,
+exact-component opt-in, private continuation records, and advanced configuration.
+
+Captured methods become available to the same MCP query immediately. Their
+private store stays separate from the configured catalog, and existing capture
+files are read without migration. Applicability, checks, and limitations remain
+in the returned guidance. Repeated observations of identical guidance do not
+create competing search results. An unchanged selection from the configured
+catalog retains its original decision and catalog binding.
+
+For a standalone CLI query, include the store explicitly:
+
+```bash
+limitless query --catalog examples/catalog --request REQUEST.json \
+  --method-store /absolute/path/to/private-methods
+```
 
 An owner who wants new methods submitted to the public service can activate
 the service, inspect and review its publication policy, then configure the MCP
@@ -400,13 +472,14 @@ Outputs are immutable: both commands refuse to overwrite an existing path.
 | [Managed-service connector](docs/MANAGED-SERVICE.md) | Explicit endpoint, trust, policy, and query boundary |
 | [Trust model](docs/TRUST-MODEL.md) | Security boundaries and failure behavior |
 | [Conformance](docs/CONFORMANCE.md) | Required outcomes and fixture expectations |
+| [Backward compatibility](docs/BACKWARD-COMPATIBILITY.md) | Unchanged client and old-state release gates |
 | [Release wheel source evidence](docs/WHEEL-PROVENANCE.md) | Reproduce and authenticate the distributed core wheel |
 | [Open-source foundation](docs/OPEN-SOURCE-FOUNDATION.md) | Relationship between the open implementation and product |
 | [Examples](examples/README.md) | Primitive-by-primitive walkthrough |
 
 ## Status and security
 
-The current published release is [0.1.0a1 alpha](https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a1).
+This release is [0.1.0a2 alpha](https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a2).
 This repository is the open-source foundation of Limitless Library. The
 complete local lifecycle works without an account or hosted service and
 remains single-operator. Contained exact verification currently requires Linux

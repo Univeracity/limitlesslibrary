@@ -10,11 +10,15 @@ import secrets
 import stat
 import subprocess  # nosec B404
 import sys
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from . import __version__
+from .catalog import CatalogError, LocalCatalog
 from .contracts import canonical_json_bytes, sha256_json, strict_json_loads
+from .method_projection import project_method_capsule
 from .official_service import activated_service_connector
 from .publication import PublicationError, publish_draft
 from .service_connector import ServiceConnectorError
@@ -26,6 +30,8 @@ _DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 _METHOD_REF = re.compile(r"^method:([0-9a-f]{64})$")
 _PLATFORM = re.compile(r"^(?:any|[a-z][a-z0-9._-]{0,63})$")
 _MAX_RECORDS = 2000
+_MAX_SHARED_CAPTURE_BYTES = 64 * 1024
+_MAX_RECOVERED_CAPTURE_BYTES = 128 * 1024
 
 
 class MethodCaptureError(ValueError):
@@ -53,6 +59,9 @@ def _directory(path: Path) -> Path:
     selected = Path(path)
     if not selected.is_absolute() or ".." in selected.parts or selected.is_symlink():
         raise MethodCaptureError("method store must be an absolute, non-symlink directory")
+    # mkdir(parents=True) applies the private mode only to the leaf.
+    if selected.parent.name == "limitless-library":
+        selected.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     selected.mkdir(parents=True, exist_ok=True, mode=0o700)
     info = selected.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
@@ -79,7 +88,7 @@ def _write_new(path: Path, payload: bytes) -> None:
         os.close(descriptor)
 
 
-def _read(path: Path, maximum: int = 64 * 1024) -> bytes:
+def _read(path: Path, maximum: int = _MAX_RECOVERED_CAPTURE_BYTES) -> bytes:
     before = path.lstat()
     if (
         not stat.S_ISREG(before.st_mode)
@@ -173,6 +182,215 @@ def _publication(value: dict[str, Any], capture_digest: str) -> dict[str, Any]:
     }
 
 
+@contextmanager
+def _capture_folders(store_path: Path) -> Iterator[list[Path]]:
+    """Bounded, read-only snapshot shared with registration's writer lock."""
+    store = Path(store_path)
+    if not store.is_absolute() or ".." in store.parts or store.is_symlink():
+        raise MethodCaptureError("method store must be an absolute, non-symlink directory")
+    if not store.exists():
+        yield []
+        return
+    if os.name != "posix":
+        raise MethodCaptureError("private method capture currently requires a POSIX host")
+    info = store.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+        raise MethodCaptureError("method store must be owned and private")
+    import fcntl
+
+    lock_path = store / ".register.lock"
+    if not lock_path.exists() and not any(re.fullmatch(r"[0-9a-f]{64}", path.name) for path in store.iterdir()):
+        yield []
+        return
+    try:
+        lock = os.open(lock_path, os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | getattr(os, "O_NOFOLLOW", 0))
+    except OSError as error:
+        raise MethodCaptureError("method store lock is unavailable") from error
+    try:
+        if not stat.S_ISREG(os.fstat(lock).st_mode):
+            raise MethodCaptureError("method store lock must be a regular file")
+        fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        folders = sorted(path for path in store.iterdir() if re.fullmatch(r"[0-9a-f]{64}", path.name))
+        if len(folders) > _MAX_RECORDS:
+            raise MethodCaptureError("method store exceeds its bounded capacity")
+        for folder in folders:
+            info = folder.lstat()
+            if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+                raise MethodCaptureError("method record directory is unsafe")
+        yield folders
+    except (OSError, UnicodeError, ValueError, CatalogError) as error:
+        raise MethodCaptureError(f"captured methods cannot be queried safely: {error}") from error
+    finally:
+        os.close(lock)
+
+
+def _checked_capture(folder: Path) -> dict[str, Any]:
+    record = strict_json_loads(_read(folder / "capture.json").decode("utf-8"))
+    fields = {"schemaVersion", "methodRef", "title", "taskKind", "method", "observedOutcome", "platform"}
+    if (
+        not isinstance(record, dict)
+        or set(record) != fields
+        or record["schemaVersion"] != "limitless.method-capture/0.1"
+        or record["methodRef"] != "method:" + folder.name
+    ):
+        raise MethodCaptureError("method capture record is invalid or misbound")
+    value = _input({key: record[key] for key in fields - {"schemaVersion", "methodRef"}})
+    if sha256_json(value) != "sha256:" + folder.name:
+        raise MethodCaptureError("method capture differs from its digest-bound record")
+    if _read(folder / "method.json") != canonical_json_bytes(value["method"]) + b"\n":
+        raise MethodCaptureError("stored method differs from its digest-bound record")
+    return value
+
+
+def _project_capture(folder: Path, value: dict[str, Any]) -> dict[str, Any]:
+    return project_method_capsule(
+        capsule_id="capsule:captured." + folder.name,
+        offer_id="offer:captured." + folder.name,
+        version="1.0.0",
+        title=value["title"],
+        task_kind=value["taskKind"],
+        method=value["method"],
+        compatibility={
+            "constraints": [] if value["platform"] == "any" else [value["platform"]],
+            "toolchain": {},
+        },
+    )
+
+
+def captured_method_capsules(store_path: Path) -> list[dict[str, Any]]:
+    """Project original captures without rewriting or publishing their bytes."""
+    capsules = []
+    equivalence = set()
+    with _capture_folders(store_path) as folders:
+        for folder in folders:
+            value = _checked_capture(folder)
+            # Repeated observations do not make identical guidance ambiguous.
+            # Keep each original capture and outcome separately addressable.
+            content = sha256_json({key: item for key, item in value.items() if key != "observedOutcome"})
+            if content in equivalence:
+                continue
+            equivalence.add(content)
+            capsules.append(_project_capture(folder, value))
+    return capsules
+
+
+def capture_for_review(store: Path, reference: str, digest: str) -> dict[str, Any]:
+    """Resolve one local capture and verify the same projection that was selected."""
+    match = re.fullmatch(r"offer:captured\.([0-9a-f]{64})", reference)
+    if not match:
+        raise MethodCaptureError("only original private captures can be prepared for sharing")
+    with _capture_folders(store) as folders:
+        folder = store / match[1]
+        if folder not in folders or (folder / "publication.json").exists():
+            raise MethodCaptureError("expected a private capture without an existing public draft")
+        value = _checked_capture(folder)
+        if _project_capture(folder, value)["capsuleDigest"] != digest:
+            raise MethodCaptureError("local capture no longer matches the checked selection")
+        return value
+
+
+def _capture_fingerprint(store_path: Path) -> tuple:
+    """Invalidate a private in-process snapshot after any capture file changes."""
+    with _capture_folders(store_path) as folders:
+        result = []
+        for folder in folders:
+            files = []
+            for name in ("capture.json", "method.json"):
+                info = (folder / name).lstat()
+                files.append((info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns, info.st_mode))
+            result.append((folder.name, tuple(files)))
+        return tuple(result)
+
+
+class CapturedMethodCatalog:
+    """Refresh private captures in one MCP process; preserve existing decisions."""
+
+    def __init__(
+        self,
+        catalog: LocalCatalog,
+        store_path: Path | None,
+        *,
+        catalog_source: Callable[[], LocalCatalog] | None = None,
+    ):
+        self.catalog = catalog
+        self.store_path = store_path
+        self._fingerprint: tuple | None = None
+        self._combined = catalog
+        self._catalog_source = catalog_source
+        self._fallback: CapturedMethodCatalog | None = None
+
+    def _refresh_base(self) -> None:
+        if self._catalog_source is not None:
+            catalog = self._catalog_source()
+            if catalog is not self.catalog:
+                self.catalog = self._combined = catalog
+                self._fingerprint = None
+            self._fallback = None
+
+    def _refresh(self) -> LocalCatalog:
+        if self.store_path is not None:
+            fingerprint = _capture_fingerprint(self.store_path)
+            if fingerprint != self._fingerprint:
+                methods = captured_method_capsules(self.store_path)
+                self._combined = self.catalog.with_method_capsules(methods)
+                self._fingerprint = fingerprint
+        return self._combined
+
+    def query_objective(self, objective: str, **options: Any) -> tuple[dict[str, Any] | None, bool]:
+        """Return one match and whether the optional private store was complete."""
+        try:
+            self._refresh_base()
+        except CatalogError:
+            # Never serve stale base material, but independently valid private
+            # captures remain usable with visibly incomplete local coverage.
+            if self._fallback is None:
+                self._fallback = CapturedMethodCatalog(LocalCatalog.empty(self.catalog.root), self.store_path)
+            match, _ = self._fallback.query_objective(objective, **options)
+            return match, False
+        try:
+            match = self._refresh().query_objective(objective, **options)
+        except (MethodCaptureError, CatalogError):
+            return self.catalog.query_objective(objective, **options), False
+        if match is not None:
+            decision = {**match["decision"], "catalogDigest": self.catalog.catalog_digest}
+            decision.pop("decisionDigest")
+            decision["decisionDigest"] = sha256_json(decision)
+            try:
+                self.catalog.validate_decision(decision, request=match["request"])
+            except CatalogError:
+                pass  # Captured methods belong to the combined snapshot.
+            else:
+                # Existing exact adopters can validate this against the
+                # configured catalog without loading unrelated private methods.
+                match = {**match, "decision": decision}
+        return match, True
+
+    def query(self, request: dict[str, Any]) -> dict[str, Any]:
+        self._refresh_base()
+        original = self.catalog.query(request)
+        if self.store_path is None or original["selected"] is not None:
+            # The original tool queries the configured catalog. Newly captured
+            # work must not replace a working legacy selection or its binding;
+            # the additive objective route ranks across both sources.
+            return original
+        try:
+            decision = self._refresh().query(request)
+        except (MethodCaptureError, CatalogError):
+            # Keep the original decision shape and source binding, including
+            # abstention. The new route separately reports partial coverage.
+            return original
+        # Unrelated new captures must not alter a legacy abstention's binding.
+        # Only an actual captured match extends the original query decision.
+        return decision if decision["selected"] is not None else original
+
+
+def query_with_captured_methods(
+    catalog: LocalCatalog, request: dict[str, Any], store_path: Path | None
+) -> dict[str, Any]:
+    """Preserve a valid legacy catalog selection; otherwise try private captures."""
+    return CapturedMethodCatalog(catalog, store_path).query(request)
+
+
 def _status(folder: Path) -> str:
     status = folder / "submission-status.json"
     if not status.exists():
@@ -206,6 +424,12 @@ def register_method(
     ):
         raise MethodCaptureError("public method sharing requires an exact reviewed policy digest")
     checked = _input(value)
+    capture_digest = sha256_json(checked)
+    payload = _capture_payload(checked, "method:" + capture_digest[7:])
+    if len(payload) > _MAX_SHARED_CAPTURE_BYTES:
+        # Original installed readers use this same 64 KiB boundary. Do not
+        # create new shared records they cannot consume, or shorten guidance.
+        raise MethodCaptureError("method exceeds the 64 KiB shared capture limit; use a more focused method")
     store = _directory(store_path)
     import fcntl
 
@@ -217,6 +441,13 @@ def register_method(
         return _register_locked(store, checked, public_policy_digest, schedule)
     finally:
         os.close(lock)
+
+
+def _capture_payload(checked: dict[str, Any], reference: str) -> bytes:
+    return (
+        canonical_json_bytes({"schemaVersion": "limitless.method-capture/0.1", "methodRef": reference, **checked})
+        + b"\n"
+    )
 
 
 def _register_locked(
@@ -232,10 +463,7 @@ def _register_locked(
     if folder.is_symlink() or folder.stat().st_mode & 0o077 or folder.stat().st_uid != os.geteuid():
         raise MethodCaptureError("method record directory is unsafe")
     method_payload = canonical_json_bytes(checked["method"]) + b"\n"
-    capture_payload = (
-        canonical_json_bytes({"schemaVersion": "limitless.method-capture/0.1", "methodRef": reference, **checked})
-        + b"\n"
-    )
+    capture_payload = _capture_payload(checked, reference)
     for name, payload in (("capture.json", capture_payload), ("method.json", method_payload)):
         path = folder / name
         if path.exists():

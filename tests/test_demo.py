@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,18 @@ def test_demo_runs_all_three_treatments_and_retains_evidence(tmp_path: Path) -> 
     receipt = json.loads((workspace / "adoption-receipt.json").read_text())
     assert receipt["receiptDigest"] == result["exact"]["receiptDigest"]
     assert "observed runtime invocation" in format_demo(result)
+
+
+def test_demo_uses_a_private_receiver_even_with_a_shared_installation(tmp_path, monkeypatch):
+    assets = tmp_path / "assets"
+    shutil.copytree(ASSETS, assets)
+    (assets / "receiver").chmod(0o775)
+    monkeypatch.setattr("limitless_library.demo._assets", lambda: assets)
+    workspace = tmp_path / "fresh"
+    run_demo(workspace)
+    assert workspace.stat().st_mode & 0o777 == 0o700
+    assert (workspace / "receiver").stat().st_mode & 0o777 == 0o700
+    assert (assets / "receiver").stat().st_mode & 0o777 == 0o775
 
 
 def test_demo_refuses_to_reuse_a_workspace(tmp_path: Path) -> None:

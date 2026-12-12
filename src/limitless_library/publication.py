@@ -338,6 +338,39 @@ def _state(
     return state
 
 
+def checked_method_proposal(draft: dict[str, Any], method: dict[str, Any]) -> dict[str, Any]:
+    """Bind the proposed public bytes to a self-report, excluding private records."""
+    evidence = {
+        "schemaVersion": "limitless.method-check-summary/1.0",
+        "methodDigest": sha256_json(method),
+        "assurance": "self-reported",
+        "outcome": "checks-passed",
+    }
+    return {"draft": {**draft, "evidenceDigests": [sha256_json(evidence)]}, "method": method, "evidence": evidence}
+
+
+def _managed_review(path: Path) -> bool:
+    return path.parent.parent.name == "reviewed-methods" and bool(re.fullmatch(r"[0-9a-f]{64}", path.parent.name))
+
+
+def _reviewed_source(path: Path, draft: dict[str, Any]) -> str | None:
+    if not _managed_review(path):
+        return None
+    source = path.with_name("method.json")
+    if source.is_symlink() or draft["objects"] != [{"role": "method", "path": source.name}]:
+        raise PublicationError("reviewed method source changed")
+    from .query_policy import read_private_json
+
+    try:
+        method = read_private_json(source, maximum=MAX_PUBLICATION_METHOD_BYTES)
+    except (OSError, ValueError) as error:
+        raise PublicationError("reviewed method is unavailable") from error
+    proposal = checked_method_proposal(draft, method)
+    if proposal["draft"] != draft or sha256_json(proposal) != "sha256:" + path.parent.name:
+        raise PublicationError("reviewed method changed, inspect a new preview")
+    return "sha256:" + sha256(canonical_json_bytes(method) + b"\n").hexdigest()
+
+
 def publish_draft(
     connector: ServiceConnector,
     *,
@@ -358,8 +391,13 @@ def publish_draft(
     if not isinstance(connector, ServiceConnector) or not isinstance(signer, InstallationSigner):
         raise PublicationError("publication authority is invalid")
     try:
-        selected_draft = Path(draft_path).resolve(strict=True)
+        configured = Path(draft_path)
+        selected_draft = configured.resolve(strict=True)
         draft_info = selected_draft.stat()
+        if _managed_review(configured) and (
+            configured.is_symlink() or selected_draft.parts[-3:] != configured.parts[-3:]
+        ):
+            raise PublicationError("reviewed draft path changed")
     except OSError as error:
         raise PublicationError("publication draft is unavailable") from error
     if not stat.S_ISREG(draft_info.st_mode) or not 1 <= draft_info.st_size <= MAX_PUBLICATION_DRAFT_BYTES:
@@ -374,6 +412,7 @@ def publish_draft(
         draft = _draft(load_json(selected_draft))
     except (ContractError, OSError, ValueError) as error:
         raise PublicationError("publication draft is invalid") from error
+    reviewed = _reviewed_source(selected_draft, draft)
     verified = connector.inspect()
     policy = verified.discovery.get("publicationPolicy")
     if not isinstance(policy, dict):
@@ -385,7 +424,8 @@ def publish_draft(
         raise PublicationError("publication time is invalid")
     current = current.astimezone(UTC).replace(microsecond=0)
 
-    if selected_state.exists():
+    resume = selected_state.exists()
+    if resume:
         try:
             _selected, saved = _load_publication_state(
                 selected_state,
@@ -413,6 +453,9 @@ def publish_draft(
             publisher=publisher,
             now=current,
         )
+    if reviewed and [source["digest"] for source in prepared["sources"]] != [reviewed]:
+        raise PublicationError("publication bytes differ from the reviewed method")
+    if not resume:
         try:
             write_new_json(selected_state, prepared)
         except (ContractError, OSError, ValueError) as error:

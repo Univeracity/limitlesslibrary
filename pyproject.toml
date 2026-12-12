@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.1.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "limitless-library"
-version = "0.1.0a1"
+version = "0.1.0a2"
 description = "Local, fail-closed verified reuse for AI agents."
 readme = "README.md"
 requires-python = ">=3.11"

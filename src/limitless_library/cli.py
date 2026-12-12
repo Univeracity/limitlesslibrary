@@ -15,9 +15,18 @@ from .agent_integration import (
     disconnect_antigravity,
 )
 from .catalog import CatalogError, LocalCatalog, seal_capsule
-from .contracts import ContractError, load_json, write_new_json
+from .contracts import ContractError, load_json, strict_json_loads, write_new_json
 from .demo import DemoError, format_demo, run_demo
 from .installer import AdoptionError, adopt_exact_component, seal_recipe, validate_recipe
+from .method_capture import (
+    CapturedMethodCatalog,
+    MethodCaptureError,
+    default_method_store,
+    query_with_captured_methods,
+    register_method,
+)
+from .method_feedback import MethodFeedbackError, record_method_feedback
+from .objective_query import ObjectiveQueryEngine, ObjectiveQueryError
 from .official_service import (
     activate_official_service,
     activated_service_connector,
@@ -31,6 +40,14 @@ from .publication import (
     revoke_publication,
     seal_publication_method,
 )
+from .query_policy import (
+    QueryPolicyError,
+    load_query_policy,
+    read_private_json,
+    resolve_receivers,
+    save_query_policy,
+    set_device_runtime,
+)
 from .sandbox import containment_readiness
 from .service_connector import (
     ServiceConnector,
@@ -39,10 +56,55 @@ from .service_connector import (
 )
 from .service_contracts import PublicServiceContractError, validate_service_receiver_context
 from .service_identity import installation_publisher_authority
+from .share_review import prepare_share
 
 
 def _print(value: dict[str, object]) -> None:
     print(json.dumps(value, indent=2, sort_keys=True))
+
+
+def _format_check(result: dict) -> str:
+    def plain(value: str) -> str:
+        # Never pass terminal controls from a contributed method to the terminal.
+        return "".join(c if c.isprintable() else " " for c in value)
+
+    coverage = result["coverage"]
+    lines = [f"Local search {coverage['local']} · Service {coverage['service']}"]
+    selected = result["selection"]
+    if selected is None:
+        lines.append(f"No safe match ({result['reason']}).")
+        if result["reason"] == "no-safe-selection":
+            if coverage["service"] == "complete":
+                lines.append("Check --device-runtime, --device-version and --service-use against the real task.")
+            lines.append("After checking your solution, save a private method with limitless remember.")
+    else:
+        lines.append(f"{plain(selected['title'])} ({result['origin']}, {plain(selected['license'])})")
+        if result["treatment"] == "source-free-method":
+            method = selected["method"]
+            lines.extend(["Guidance to review before use", plain(method["summary"])])
+            lines.extend(f"{i}. {plain(step)}" for i, step in enumerate(method["steps"], 1))
+            lines.append("Checks and limits")
+            lines.extend(f"- {plain(item)}" for item in method["verification"])
+        else:
+            lines.append("Verify this component locally before adoption. Nothing was installed.")
+    if result["queryRef"]:
+        lines.append(f"Private query reference {result['queryRef']}")
+    else:
+        lines.append("Private continuation unavailable.")
+    return "\n".join(lines)
+
+
+def _read_method() -> object:
+    limit = 64 * 1024
+    try:
+        data = sys.stdin.buffer.read(limit + 1)
+        if len(data) > limit:
+            raise MethodCaptureError("method input exceeds 64 KiB")
+        return strict_json_loads(data.decode("utf-8"))
+    except MethodCaptureError:
+        raise
+    except (ValueError, RecursionError, OSError) as error:
+        raise MethodCaptureError("expected one UTF-8 method JSON object on standard input") from error
 
 
 def _format_doctor(result: dict[str, object]) -> str:
@@ -104,8 +166,60 @@ def _parser() -> argparse.ArgumentParser:
 
     query = subparsers.add_parser("query", help="select exact reuse, a method, or abstention")
     query.add_argument("--catalog", type=Path, required=True)
+    query.add_argument(
+        "--method-store", type=Path, help="include private captured methods without changing the catalog"
+    )
     query.add_argument("--request", type=Path, required=True)
     query.add_argument("--output", type=Path)
+
+    remember = subparsers.add_parser(
+        "remember", help="save a private source-free method from standard input without publishing",
+        description="Read one method JSON object from standard input (64 KiB maximum). See examples/remember.json.",
+    )
+    remember.add_argument("--method-store", type=Path, help="absolute path to an owner-private method directory")
+
+    check = subparsers.add_parser("check", help="check reusable work with only a concise objective")
+    check.add_argument("--objective", required=True)
+    check.add_argument("--catalog", type=Path)
+    check.add_argument("--method-store", type=Path)
+    check.add_argument("--query-policy", type=Path)
+    check.add_argument("--query-state", type=Path)
+    check.add_argument("--output", type=Path)
+    check.add_argument("--format", choices=("json", "text"), default="json")
+
+    feedback = subparsers.add_parser("record-outcome", help="retain a private self-report for an existing queryRef")
+    source = feedback.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", type=Path, help="owner-private bounded outcome JSON")
+    source.add_argument("--checks-passed", metavar="QUERY_REF", help="report successful receiver checks privately")
+    feedback.add_argument("--query-state", type=Path)
+
+    review = subparsers.add_parser("prepare-share", help="preview one checked private method offline")
+    review.add_argument("--feedback-ref", required=True)
+    review.add_argument("--method-store", type=Path)
+    review.add_argument("--query-state", type=Path)
+    review.add_argument(
+        "--approve-cc0", metavar="REVIEW_DIGEST",
+        help="confirm authority to dedicate this method to CC0 and stage the reviewed proposal locally",
+    )
+
+    query_policy = subparsers.add_parser(
+        "query-policy", help="inspect or configure separate objective-query permission"
+    )
+    query_policy.add_argument("--path", type=Path)
+    query_policy.add_argument("--execution-mode", choices=["local", "service"])
+    query_policy.add_argument("--local-receiver", type=Path)
+    query_policy.add_argument("--service-receiver", type=Path)
+    for command in (check, query_policy):
+        command.add_argument("--device-runtime", help="method target on this device, e.g. omarchy, python or any")
+        command.add_argument("--device-version", help="actual target version for this runtime, e.g. 3.12")
+        command.add_argument(
+            "--service-use", choices=("general-reuse", "derive-method"),
+            help="intended use of the guidance, checked against the publisher's grant",
+        )
+    query_policy.add_argument("--allow-exact", action="store_true")
+    query_policy.add_argument("--method-only", action="store_true")
+    query_policy.add_argument("--requested-use", action="append")
+    query_policy.add_argument("--tenant-scope", action="append")
 
     agent_connect = subparsers.add_parser(
         "agent-connect",
@@ -190,7 +304,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     service_query.add_argument("--request", type=Path)
     service_query.add_argument("--objective")
-    service_query.add_argument("--receiver", type=Path, help="service receiver context JSON; see examples/receiver-context.json")
+    service_query.add_argument(
+        "--receiver", type=Path, help="service receiver context JSON; see examples/receiver-context.json"
+    )
     service_query.add_argument("--request-id")
     service_query.add_argument("--output", type=Path)
     service_query.add_argument(
@@ -199,7 +315,9 @@ def _parser() -> argparse.ArgumentParser:
         help="fetch a selected exact artifact into this new file",
     )
 
-    method = subparsers.add_parser("seal-method", help="validate and write canonical method JSON locally without publishing")
+    method = subparsers.add_parser(
+        "seal-method", help="validate and write canonical method JSON locally without publishing"
+    )
     method.add_argument("--draft", type=Path, required=True)
     method.add_argument("--output", type=Path, required=True)
 
@@ -227,10 +345,88 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _device_options(args: argparse.Namespace, policy: dict) -> bool:
+    if args.device_runtime is None and args.device_version is None and args.service_use is None:
+        return False
+    if getattr(args, "service_receiver", None) is not None:
+        raise QueryPolicyError("choose a receiver file or a device declaration")
+    set_device_runtime(policy, args.device_runtime, version=args.device_version, use=args.service_use)
+    return True
+
+
 def main() -> None:
     args = _parser().parse_args()
     try:
-        if args.command == "demo":
+        if args.command == "remember":
+            _print(register_method(args.method_store or default_method_store(), _read_method(), schedule=False))
+        elif args.command == "check":
+            if args.format == "text" and args.output is not None:
+                raise ObjectiveQueryError("--output saves JSON only, omit it for text")
+            method_store = args.method_store or default_method_store()
+            catalog = (
+                LocalCatalog(args.catalog) if args.catalog is not None else LocalCatalog.empty(method_store.parent)
+            )
+            def receivers(policy: dict) -> tuple[dict, dict]:
+                # Leave the stored consent snapshot intact for the pre-transfer check.
+                effective = dict(policy)
+                _device_options(args, effective)
+                return resolve_receivers(effective)
+
+            engine = ObjectiveQueryEngine(
+                CapturedMethodCatalog(catalog, method_store),
+                policy_path=args.query_policy or method_store.parent / "query-policy.json",
+                state_dir=args.query_state or method_store.parent / "queries",
+                receiver_resolver=receivers,
+            )
+            result = engine.check({"objective": args.objective})
+            if args.format == "text":
+                print(_format_check(result))
+            elif args.output is not None:
+                write_new_json(args.output, result)
+            else:
+                _print(result)
+        elif args.command == "record-outcome":
+            state = args.query_state or default_method_store().parent / "queries"
+            outcome = read_private_json(args.input, maximum=8 * 1024) if args.input else {
+                "queryRef": args.checks_passed, "status": "succeeded", "reasonCode": "checks-passed", "note": "",
+            }
+            report = record_method_feedback(state, outcome)
+            _print(report)
+            if args.checks_passed and sys.stderr.isatty():
+                print(
+                    "For your own private method, preview a shareable draft locally with "
+                    f"limitless prepare-share --feedback-ref {report['feedbackRef']}", file=sys.stderr,
+                )
+        elif args.command == "prepare-share":
+            store = args.method_store or default_method_store()
+            _print(prepare_share(store, args.query_state or store.parent / "queries", args.feedback_ref,
+                                 approve_cc0=args.approve_cc0))
+        elif args.command == "query-policy":
+            path = args.path or default_method_store().parent / "query-policy.json"
+            policy = load_query_policy(path)
+            changed = False
+            if args.execution_mode is not None:
+                policy["executionMode"] = args.execution_mode
+                changed = True
+            for argument, key in ((args.local_receiver, "localReceiver"), (args.service_receiver, "serviceReceiver")):
+                if argument is not None:
+                    policy[key] = load_json(argument)
+                    changed = True
+            if args.allow_exact and args.method_only:
+                raise QueryPolicyError("choose --allow-exact or --method-only")
+            if args.allow_exact or args.method_only:
+                policy["allowExact"] = args.allow_exact
+                changed = True
+            if _device_options(args, policy):
+                changed = True
+            for values, key in ((args.requested_use, "requestedUses"), (args.tenant_scope, "tenantScopes")):
+                if values:
+                    policy[key] = list(dict.fromkeys(values))
+                    changed = True
+            if changed:
+                save_query_policy(path, policy)
+            _print({"schemaVersion": "limitless.query-policy-status/1.0", "saved": changed, "policy": policy})
+        elif args.command == "demo":
             result = run_demo(args.workspace)
             if args.format == "json":
                 _print(result)
@@ -248,7 +444,9 @@ def main() -> None:
             catalog = LocalCatalog(args.catalog)
             _print({"status": "valid", "catalogDigest": catalog.catalog_digest})
         elif args.command == "query":
-            decision = LocalCatalog(args.catalog).query(load_json(args.request))
+            decision = query_with_captured_methods(
+                LocalCatalog(args.catalog), load_json(args.request), args.method_store
+            )
             if args.output:
                 write_new_json(args.output, decision)
             else:
@@ -372,6 +570,10 @@ def main() -> None:
         CatalogError,
         ContractError,
         DemoError,
+        MethodCaptureError,
+        MethodFeedbackError,
+        ObjectiveQueryError,
+        QueryPolicyError,
         PublicationError,
         ServiceConnectorError,
     ) as error:

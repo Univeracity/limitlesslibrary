@@ -156,6 +156,7 @@ class PublicationWorkflowTransport:
         assert self.intent is not None
         content = source.read()
         assert len(content) == byte_length
+        self.uploaded_bytes = content
         self.uploaded.add(expected_digest)
         self.upload_calls += 1
         descriptor = next(item for item in self.intent["contentObjects"] if item["digest"] == expected_digest)

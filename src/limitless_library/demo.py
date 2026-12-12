@@ -41,6 +41,9 @@ def _execute(workspace: Path, *, retained: bool) -> dict[str, Any]:
     catalog = LocalCatalog(assets / "catalog")
     receiver = workspace / "receiver"
     shutil.copytree(assets / "receiver", receiver)
+    # copytree inherits the package directory's mode, including group write
+    # on shared installations. Restrict only this fresh disposable copy.
+    receiver.chmod(0o700)
 
     exact = catalog.query(load_json(assets / "requests" / "exact-python.json"))
     exact_path = workspace / "exact-decision.json"
@@ -125,7 +128,7 @@ def run_demo(workspace: Path | None = None) -> dict[str, Any]:
         if destination.exists() or destination.is_symlink():
             raise DemoError(f"refusing to overwrite demo workspace: {destination}")
         try:
-            destination.mkdir(parents=True)
+            destination.mkdir(mode=0o700, parents=True)
         except OSError as error:
             raise DemoError(f"cannot create demo workspace: {destination}") from error
         return _execute(destination, retained=True)

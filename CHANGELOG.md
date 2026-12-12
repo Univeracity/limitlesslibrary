@@ -1,5 +1,57 @@
 # Changelog
 
+## 0.1.0a2 - 2026-12-12
+
+- Accept a local target version and intended use per check or in owner
+  settings. Verify requested use independently in signed responses.
+- Offer an offline contribution preview for a checked private method. Bind
+  approval to the reviewed content and keep publication a separate action.
+- Create the private data directory consistently when a first capture or
+  check precedes policy setup.
+
+- Anchor exact installation to receiver directory descriptors and refuse unsafe
+  parent permissions or symlink substitutions, preserving existing recipes and receipts.
+- Save private guidance from standard input with `remember`, inspect a readable
+  `check --format text` result, and declare a local device's target runtime
+  without writing a receiver file.
+
+- Run unchanged original clients against candidate MCP source in CI. Preserve
+  the complete legacy abstention when unrelated new captures supply no match.
+- Add optional original Omarchy draft and revision interoperability checks in
+  both directions, with original settings, records, and sharing state retained.
+
+- Share immutable draft registration, revision lineage, idempotent retry, and
+  projection recovery with host integrations. Original native draft records
+  and capsule digests remain unchanged.
+- Record private, content-bound reuse outcomes through MCP and CLI. Success,
+  failure, and blockage remain self-reports; the tool cannot publish notes or
+  turn a report into independently checked evidence.
+
+- Preserve stored records when rejecting oversized UTF-8 query policy. New
+  captures remain within original readers' byte bound; older oversized captures
+  can be read without rewriting their identities or guidance.
+
+- Host integrations can use read-only catalog snapshots that refresh after
+  method revisions, retirement, or exact source changes. A damaged optional
+  source cannot produce a stale selection; independently valid captures remain
+  available with partial coverage.
+
+- Add an objective-only MCP/CLI query route with a separate saved service-search
+  policy, host-owned receiver configuration, visible search coverage, and private
+  continuations. Existing structured tools and signed service contracts remain
+  usable. Queries never fetch or execute components.
+
+- Captured source-free methods are immediately searchable through MCP without
+  rewriting existing records or the configured catalog. Checks, applicability,
+  and limits remain in the guidance; repeated observations are consolidated
+  for selection without merging their evidence claims.
+- Shared private method projection for client integrations, with unchanged
+  legacy local capsule digests.
+- Validated private query snapshots refresh after capture changes. Unchanged
+  catalog selections retain their original decision bindings.
+- Original Python connector discovery remains usable as tools are added;
+  current connectors accept additional tools and reject ambiguous listings.
+
 ## 0.1.0a1 - 2026-10-10
 
 - Published alpha packages and release checksums.
