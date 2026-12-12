@@ -14,7 +14,7 @@
   <a href="https://github.com/Univeracity/limitlesslibrary/actions/workflows/ci.yml"><img alt="CI status" src="https://github.com/Univeracity/limitlesslibrary/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-111111">
   <a href="docs/PROTOCOL.md"><img alt="MCP 2026-07-28" src="https://img.shields.io/badge/MCP-2026--07--28-111111"></a>
-  <a href="https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a1"><img alt="Alpha" src="https://img.shields.io/badge/status-alpha-6b7280"></a>
+  <a href="https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a2"><img alt="Alpha" src="https://img.shields.io/badge/status-alpha-6b7280"></a>
 </p>
 
 <p align="center">
@@ -62,8 +62,8 @@ For real work, replace the sample with your own checked method and omit
 `--method-store` on both commands to use your private library. `remember`
 never queues a submission. [Connect an agent](#mcp) to check before starting
 work and capture what succeeded. [Sharing](#connect-to-limitless-library-service)
-requires separate permission. The commands above are in the development
-checkout. The published alpha's [full demo](#quick-start) remains available.
+requires separate permission. These commands ship in the 0.1.0a2 alpha.
+The [full demo](#quick-start) also works without a service connection.
 
 ### Help the next person
 
@@ -479,7 +479,7 @@ Outputs are immutable: both commands refuse to overwrite an existing path.
 
 ## Status and security
 
-The current published release is [0.1.0a1 alpha](https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a1).
+This release is [0.1.0a2 alpha](https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a2).
 This repository is the open-source foundation of Limitless Library. The
 complete local lifecycle works without an account or hosted service and
 remains single-operator. Contained exact verification currently requires Linux

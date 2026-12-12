@@ -6,7 +6,7 @@ on:
       - .github/workflows/wheel-provenance.yml
       - scripts/reproduce-release-wheel.py
       - tests/test_release_wheel_provenance.py
-      - docs/releases/0.1.0a1-wheel.json
+      - docs/releases/0.1.0a2-wheel.json
       - docs/WHEEL-PROVENANCE.md
   push:
     branches: [main]
@@ -14,7 +14,7 @@ on:
       - .github/workflows/wheel-provenance.yml
       - scripts/reproduce-release-wheel.py
       - tests/test_release_wheel_provenance.py
-      - docs/releases/0.1.0a1-wheel.json
+      - docs/releases/0.1.0a2-wheel.json
       - docs/WHEEL-PROVENANCE.md
   workflow_dispatch:
 
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: Univeracity/limitlesslibrary
-          ref: b9249e8de3e2cf558b70719dcd6e7a2ec44dd352
+          ref: 83f04c858cc22228d6091c27bec88c1d0161a351
           path: release-source
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
@@ -46,7 +46,7 @@ jobs:
         run: |
           python tooling/scripts/reproduce-release-wheel.py \
             --source-root release-source \
-            --recipe tooling/docs/releases/0.1.0a1-wheel.json \
+            --recipe tooling/docs/releases/0.1.0a2-wheel.json \
             --output proof
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -75,7 +75,7 @@ jobs:
         id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
-          subject-path: proof/limitless_library-0.1.0a1-py3-none-any.whl
+          subject-path: proof/limitless_library-0.1.0a2-py3-none-any.whl
           predicate-type: https://github.com/Univeracity/limitlesslibrary/releases/wheel-build/v1
           predicate-path: proof/wheel-build.json
       - name: Verify the signed evidence with GitHub CLI
@@ -84,7 +84,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           ATTESTATION_BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
-          gh attestation verify proof/limitless_library-0.1.0a1-py3-none-any.whl \
+          gh attestation verify proof/limitless_library-0.1.0a2-py3-none-any.whl \
             --repo "$GH_REPO" \
             --signer-workflow "$GH_REPO/.github/workflows/wheel-provenance.yml" \
             --predicate-type https://github.com/Univeracity/limitlesslibrary/releases/wheel-build/v1 \

@@ -44,7 +44,7 @@ policy, and protocol boundaries.
 
 ## Alpha scope
 
-The `0.1.0a1` alpha supports a single operator and a local catalog, plus an
+The `0.1.0a2` alpha supports a single operator and a local catalog, plus an
 optional client that verifies a release-pinned or explicitly configured service's
 public authority. The client holds a pseudonymous publisher key locally and
 can explicitly contribute selected public objects through signed, inspectable

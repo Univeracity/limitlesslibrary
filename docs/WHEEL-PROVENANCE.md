@@ -1,19 +1,19 @@
 # Public core wheel source evidence
 
-The `0.1.0a1` core wheel distributed with the Omarchy plugin is a pure-Python
+The `0.1.0a2` core wheel distributed with the Omarchy plugin is a pure-Python
 package. Its exact SHA-256 is
-`1f776299c684e1b52430585b640917a37ca88eac9ef0db0414ad0e18e8094986`.
+`954bf8587df95f51aaab654919f5e29d2a4d4c664b8c241701995d221b6430a2`.
 Its package sources are public at commit
-[`b9249e8de3e2cf558b70719dcd6e7a2ec44dd352`](https://github.com/Univeracity/limitlesslibrary/tree/b9249e8de3e2cf558b70719dcd6e7a2ec44dd352/src/limitless_library).
+[`83f04c858cc22228d6091c27bec88c1d0161a351`](https://github.com/Univeracity/limitlesslibrary/tree/83f04c858cc22228d6091c27bec88c1d0161a351/src/limitless_library).
 
-[The build recipe](releases/0.1.0a1-wheel.json) records the source commit,
+[The build recipe](releases/0.1.0a2-wheel.json) records the source commit,
 its timestamp, the exact wheel digest, the build umask, and the pinned build tools.
 The [source evidence workflow](../.github/workflows/wheel-provenance.yml):
 
 1. Checks out that exact public source commit and verifies its identity.
 2. Builds two fresh Git archives with the pinned tools and the commit timestamp
    as `SOURCE_DATE_EPOCH`.
-3. Requires both complete wheel digests to match the wheel already distributed.
+3. Requires both complete wheel digests to match the declared distribution wheel.
    This covers generated metadata and entry points as well as package code.
 4. Compares every package file against the source archive, including Python,
    schemas, conformance resources, and `py.typed`; the report records their hashes.
@@ -29,11 +29,11 @@ source commit used to build the wheel.
 ## Verify the distributed wheel
 
 Download the wheel from the
-[`v0.1.0a1` release](https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a1).
+[`v0.1.0a2` release](https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a2).
 Using a current GitHub CLI:
 
 ```sh
-gh attestation verify limitless_library-0.1.0a1-py3-none-any.whl \
+gh attestation verify limitless_library-0.1.0a2-py3-none-any.whl \
   --repo Univeracity/limitlesslibrary \
   --signer-workflow Univeracity/limitlesslibrary/.github/workflows/wheel-provenance.yml \
   --predicate-type https://github.com/Univeracity/limitlesslibrary/releases/wheel-build/v1 \
@@ -59,6 +59,6 @@ of the historical source commit, then run:
 ```sh
 python scripts/reproduce-release-wheel.py \
   --source-root /path/to/historical-source \
-  --recipe docs/releases/0.1.0a1-wheel.json \
+  --recipe docs/releases/0.1.0a2-wheel.json \
   --output /path/to/reproduction-output
 ```

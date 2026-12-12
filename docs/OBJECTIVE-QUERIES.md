@@ -2,8 +2,8 @@
 
 `limitless_check` accepts only `{"objective": "what you intend to do"}`. The
 CLI equivalent is `limitless check --objective "what you intend to do"`.
-Neither input accepts credentials, a receiver path, policy overrides, or a
-service endpoint. The owner configures those boundaries separately.
+The agent tool accepts only the objective. The owner can set CLI target
+facts or choose an existing policy file. Service activation stays separate.
 
 The client checks its configured local catalog and private captured methods
 first. If a useful local result fits, it skips the service. If none fits and

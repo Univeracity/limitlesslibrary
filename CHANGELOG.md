@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0a2 - Unreleased
+## 0.1.0a2 - 2026-12-12
 
 - Accept a local target version and intended use per check or in owner
   settings. Verify requested use independently in signed responses.

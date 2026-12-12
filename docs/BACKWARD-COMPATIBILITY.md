@@ -6,7 +6,7 @@ objective-query consent and private outcome files do not rewrite old settings,
 capture identities, draft revisions, sharing state, or publication signatures.
 
 `python scripts/verify-legacy-compatibility.py` runs unchanged 0.1.0a0 and
-0.1.0a1 client code from pinned public Git commits against the candidate MCP
+0.1.0a1 client code from pinned public Git commits against the 0.1.0a2 MCP
 server. It compares complete exact, method, and abstention decisions with each
 original client's own local baseline. Both clients also consume a capture
 written by the original 0.1.0a1 producer. Queries must leave owner state intact.
@@ -28,9 +28,9 @@ had `examples/catalog` and a fresh private method store. The query was
 | Connector | Server | Observed result |
 | --- | --- | --- |
 | Released 0.1.0a1 | Released 0.1.0a1 | Discovery refused the extra tool |
-| Released 0.1.0a1 | Candidate 0.1.0a2 | Reuse decision |
-| Candidate 0.1.0a2 | Released 0.1.0a1 | Reuse decision |
-| Candidate 0.1.0a2 | Candidate 0.1.0a2 | Reuse decision |
+| Released 0.1.0a1 | 0.1.0a2 | Reuse decision |
+| 0.1.0a2 | Released 0.1.0a1 | Reuse decision |
+| 0.1.0a2 | 0.1.0a2 | Reuse decision |
 
 The [server](../src/limitless_library/mcp_compat.py) presents the original
 listing to the two known single-tool connectors. The [connector](../src/limitless_library/connector.py)
