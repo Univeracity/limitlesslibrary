@@ -50,7 +50,7 @@ can also be verified offline with GitHub CLI's `--bundle` option.
 ## Reproduce locally
 
 Use Python 3.12.3 on Linux with `pip==26.2.1`, `build==1.5.0`,
-`setuptools==83.0.0`, `wheel==0.48.0`, `packaging==26.3`, and
+`setuptools==84.1.0`, `wheel==0.48.0`, `packaging==26.3`, and
 `pyproject_hooks==1.3.3`. The helper sets the recipe's `0002` umask for the build
 subprocess; wheel file permissions are part of the complete artifact digest.
 Keep the build tooling checkout separate from a detached checkout

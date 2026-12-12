@@ -22,7 +22,9 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(__file__).resolve().parents[1]
 ORIGINAL_CORE = {
     "0.1.0a0": "3681451a66874bc21e7a411a529a3e036b87208e",
-    "0.1.0a1": "b9249e8de3e2cf558b70719dcd6e7a2ec44dd352",
+    # The signed wheel source was squashed. The tagged commit has identical
+    # src/ and examples/ trees and is available in full-history CI clones.
+    "0.1.0a1": "e9d7882d0a4f2252851e8e35e6abea2ca746f62f",
 }
 ORIGINAL_OMARCHY = "c2e303ba63024ee4e1c4cbc595488fa9dfef7170"
 
