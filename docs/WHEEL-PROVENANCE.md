@@ -2,9 +2,9 @@
 
 The `0.1.0a2` core wheel distributed with the Omarchy plugin is a pure-Python
 package. Its exact SHA-256 is
-`954bf8587df95f51aaab654919f5e29d2a4d4c664b8c241701995d221b6430a2`.
+`4c381fa88dbe4a367c6cd9e645fe2d748aa708f0aae8da3b5108c3fddb273790`.
 Its package sources are public at commit
-[`83f04c858cc22228d6091c27bec88c1d0161a351`](https://github.com/Univeracity/limitlesslibrary/tree/83f04c858cc22228d6091c27bec88c1d0161a351/src/limitless_library).
+[`3c6c7d298720e0845af0ab3032c2813bebeddfd2`](https://github.com/Univeracity/limitlesslibrary/tree/3c6c7d298720e0845af0ab3032c2813bebeddfd2/src/limitless_library).
 
 [The build recipe](releases/0.1.0a2-wheel.json) records the source commit,
 its timestamp, the exact wheel digest, the build umask, and the pinned build tools.
