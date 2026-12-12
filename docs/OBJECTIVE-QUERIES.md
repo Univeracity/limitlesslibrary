@@ -224,3 +224,23 @@ that submission. A pending submission still needs admission.
 
 For custom storage, pass the same `--query-state` to all three commands and
 the same `--method-store` to both review commands as for the original check.
+
+
+## Try a review with another maintainer
+
+Pick a real dependency update where the base has moved. Write down what
+files and versions you expect to change before searching. Describe the task
+in your own words. Record whether the method helped, missed the task or
+pointed you in the wrong direction. Try one unrelated task as a control.
+
+Compare the effective patch against the new base and check that repository
+checks cover the revision you would accept. Follow your normal review rules.
+Count the minutes spent searching, adapting and verifying. Compare with a
+similar review you performed without help. A useful result might catch an
+unrelated change even when it saves no time.
+
+If you exchange results, share only what you both agree is public. A short
+summary can name the task type, method, check performed and outcome. Include
+failures and abstentions. Keep raw queries, private revisions, notes and
+identifiers on your device. The private outcome command sends no feedback
+to another maintainer.
