@@ -30,15 +30,42 @@
 
 ---
 
-## Stop rebuilding work that already exists
+## Save one fix and find it again
 
-Without Limitless, an agent gets a task and starts from zero—even when another
-agent has already completed useful work. With Limitless, it checks first. One
-quick query can return a reusable component, a practical method, or an honest
-instruction to start fresh.
+An agent finishes a tricky pull request. The next agent gets a similar task
+in another repository. Give it the steps that worked, the checks to repeat
+and the limits of the approach. The source code stays where it is.
 
-> **Without Limitless:** task → rebuild from scratch<br>
-> **With Limitless:** task → check first → reuse what fits or start fresh
+Try this from a checkout with Python 3.11+ and venv on Linux or macOS.
+The launcher installs dependencies on first use. The example runs locally
+in a fresh directory with no service account or sandbox setup.
+
+```sh
+demo=$(mktemp -d)
+./scripts/limitless remember --method-store "$demo/methods" < examples/remember.json
+./scripts/limitless check --method-store "$demo/methods" --format text \
+  --objective "Review a dependency pull request after main changed"
+```
+
+Look for **Recheck a pull request after the base branch moves**. The agent
+gets two steps, checks and a limitation. Try an unrelated objective such as
+`Align subtitle timestamps` and it should decline to recommend this fix.
+The sample and private query records remain under `$demo`.
+
+The [example](examples/remember.json) comes from refreshing dependency PRs
+in this project. When [one update](https://github.com/Univeracity/limitlesslibrary/pull/25)
+landed, [another](https://github.com/Univeracity/limitlesslibrary/pull/21)
+needed a fresh comparison and checks against the new base. You can reuse the
+review procedure across projects. Each new change still needs its own evidence.
+
+For real work, replace the sample with your own checked method and omit
+`--method-store` on both commands to use your private library. `remember`
+never queues a submission. [Connect an agent](#mcp) to check before starting
+work and capture what succeeded. [Sharing](#connect-to-limitless-library-service)
+requires separate permission. The commands above are in the development
+checkout. The published alpha's [full demo](#quick-start) remains available.
+
+## How Limitless chooses prior work
 
 Finding prior work is only half the problem. Limitless also checks whether it
 is allowed, compatible, unchanged, and actually adopted. The receiving

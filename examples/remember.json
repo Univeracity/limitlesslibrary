@@ -1,0 +1,32 @@
+{
+  "title": "Recheck a pull request after the base branch moves",
+  "taskKind": "pull-request-review",
+  "platform": "any",
+  "method": {
+    "summary": "Keep a dependency update tied to the exact change and base revision that passed review.",
+    "steps": [
+      {
+        "index": 1,
+        "instruction": "Compare the proposed dependency change against the current base. Record both revisions and the intended files and versions.",
+        "check": "fact-present",
+        "expected": "The change contains only the intended dependency edits."
+      },
+      {
+        "index": 2,
+        "instruction": "If the base moved, refresh the branch, compare the effective patch again and wait for the required checks on the new revision.",
+        "check": "fact-present",
+        "expected": "The reviewed patch is unchanged and all required checks passed for the current revision."
+      }
+    ],
+    "constraints": [
+      "Use the repository's normal review and merge protections."
+    ],
+    "evaluation": [
+      "Confirm the merged revision and check whether the base moved for the next open change."
+    ],
+    "limitations": [
+      "Passing CI alone cannot establish that a dependency is safe."
+    ]
+  },
+  "observedOutcome": "Refreshing a dependency update preserved its intended patch and the required checks passed on the updated revision."
+}

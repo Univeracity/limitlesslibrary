@@ -133,6 +133,22 @@ def save_query_policy(path: Path, value: dict[str, Any]) -> dict[str, Any]:
     return checked
 
 
+def set_device_runtime(policy: dict[str, Any], runtime: str) -> None:
+    """Change only a method-only, single local target. Never replace a custom receiver."""
+    if policy["allowExact"] or policy["localReceiver"] is not None:
+        raise QueryPolicyError("a custom or exact receiver needs explicit receiver files")
+    _, device = resolve_receivers(default_query_policy())
+    existing = policy["serviceReceiver"]
+    target = device["targets"][0]
+    if existing is not None:
+        target["runtime"] = existing["targets"][0]["runtime"]
+        if existing != device:
+            raise QueryPolicyError("refusing to replace a custom receiver with this device")
+    target["runtime"] = runtime
+    candidate = {**policy, "serviceReceiver": None if runtime == "any" else device}
+    policy["serviceReceiver"] = validate_query_policy(candidate)["serviceReceiver"]
+
+
 def resolve_receivers(policy: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Project only known local-device facts or explicit actual-target facts."""
     system = platform.system().lower() or "unknown"

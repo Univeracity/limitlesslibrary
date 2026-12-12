@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.1.0a2 - Unreleased
+
+- Anchor exact installation to receiver directory descriptors and refuse unsafe
+  parent permissions or symlink substitutions, preserving existing recipes and receipts.
+- Save private guidance from standard input with `remember`, inspect a readable
+  `check --format text` result, and declare a local device's target runtime
+  without writing a receiver file.
 
 - Run unchanged original clients against candidate MCP source in CI. Preserve
   the complete legacy abstention when unrelated new captures supply no match.

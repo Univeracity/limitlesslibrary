@@ -41,6 +41,23 @@ publication-policy digest.
 
 ## Configure the actual receiver
 
+For method searches on this device, name the actual target if you know it.
+For example, an editor checking a media pipeline can run
+`limitless query-policy --device-runtime media-pipeline`. A package maintainer
+working on an Omarchy target on this device can use `--device-runtime omarchy`.
+This saves the current device facts and target runtime. It leaves service
+consent unchanged. Use `--device-runtime any` to return to automatic device
+facts. An unspecified runtime only qualifies for runtime-independent methods.
+Use a receiver file below for version-specific work or a different target.
+
+Add `--format text` to `limitless check` to read the steps and checks in a
+terminal. The default output remains JSON. To save your own method privately,
+use `limitless remember < my-method.json` with the
+[sample fields](../examples/remember.json) and an accurate observed outcome.
+The command reads up to 64 KiB and creates no publication draft. Repeating
+the same capture returns its existing reference. It cannot withdraw a prior
+submission or change its sharing state.
+
 When work targets another device or program, configure that receiver rather
 than treating the agent host as the target. Advanced setup accepts an existing
 service receiver context and/or a local receiver's constraints and toolchain:
