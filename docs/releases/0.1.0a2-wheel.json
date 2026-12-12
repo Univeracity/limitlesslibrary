@@ -2,12 +2,12 @@
   "schemaVersion": "limitless.release-wheel-build/1",
   "source": {
     "repository": "https://github.com/Univeracity/limitlesslibrary",
-    "commit": "9fde2f44a441a3a7da7ee1ac452110d41ecb1781",
-    "sourceDateEpoch": 1797053116
+    "commit": "83f04c858cc22228d6091c27bec88c1d0161a351",
+    "sourceDateEpoch": 1797066745
   },
   "wheel": {
     "name": "limitless_library-0.1.0a2-py3-none-any.whl",
-    "sha256": "f09e4e6e66b11dfc3627000019e1d47700206a8352375e6916de9cede652e220"
+    "sha256": "954bf8587df95f51aaab654919f5e29d2a4d4c664b8c241701995d221b6430a2"
   },
   "buildUmask": "0002",
   "tools": {
