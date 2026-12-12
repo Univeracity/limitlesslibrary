@@ -59,6 +59,9 @@ def _directory(path: Path) -> Path:
     selected = Path(path)
     if not selected.is_absolute() or ".." in selected.parts or selected.is_symlink():
         raise MethodCaptureError("method store must be an absolute, non-symlink directory")
+    # mkdir(parents=True) applies the private mode only to the leaf.
+    if selected.parent.name == "limitless-library":
+        selected.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     selected.mkdir(parents=True, exist_ok=True, mode=0o700)
     info = selected.lstat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
@@ -221,47 +224,69 @@ def _capture_folders(store_path: Path) -> Iterator[list[Path]]:
         os.close(lock)
 
 
+def _checked_capture(folder: Path) -> dict[str, Any]:
+    record = strict_json_loads(_read(folder / "capture.json").decode("utf-8"))
+    fields = {"schemaVersion", "methodRef", "title", "taskKind", "method", "observedOutcome", "platform"}
+    if (
+        not isinstance(record, dict)
+        or set(record) != fields
+        or record["schemaVersion"] != "limitless.method-capture/0.1"
+        or record["methodRef"] != "method:" + folder.name
+    ):
+        raise MethodCaptureError("method capture record is invalid or misbound")
+    value = _input({key: record[key] for key in fields - {"schemaVersion", "methodRef"}})
+    if sha256_json(value) != "sha256:" + folder.name:
+        raise MethodCaptureError("method capture differs from its digest-bound record")
+    if _read(folder / "method.json") != canonical_json_bytes(value["method"]) + b"\n":
+        raise MethodCaptureError("stored method differs from its digest-bound record")
+    return value
+
+
+def _project_capture(folder: Path, value: dict[str, Any]) -> dict[str, Any]:
+    return project_method_capsule(
+        capsule_id="capsule:captured." + folder.name,
+        offer_id="offer:captured." + folder.name,
+        version="1.0.0",
+        title=value["title"],
+        task_kind=value["taskKind"],
+        method=value["method"],
+        compatibility={
+            "constraints": [] if value["platform"] == "any" else [value["platform"]],
+            "toolchain": {},
+        },
+    )
+
+
 def captured_method_capsules(store_path: Path) -> list[dict[str, Any]]:
     """Project original captures without rewriting or publishing their bytes."""
     capsules = []
     equivalence = set()
     with _capture_folders(store_path) as folders:
         for folder in folders:
-            record = strict_json_loads(_read(folder / "capture.json").decode("utf-8"))
-            fields = {"schemaVersion", "methodRef", "title", "taskKind", "method", "observedOutcome", "platform"}
-            if (
-                not isinstance(record, dict)
-                or set(record) != fields
-                or record["schemaVersion"] != "limitless.method-capture/0.1"
-                or record["methodRef"] != "method:" + folder.name
-            ):
-                raise MethodCaptureError("method capture record is invalid or misbound")
-            value = _input({key: record[key] for key in fields - {"schemaVersion", "methodRef"}})
-            if sha256_json(value) != "sha256:" + folder.name:
-                raise MethodCaptureError("method capture differs from its digest-bound record")
-            if _read(folder / "method.json") != canonical_json_bytes(value["method"]) + b"\n":
-                raise MethodCaptureError("stored method differs from its digest-bound record")
+            value = _checked_capture(folder)
             # Repeated observations do not make identical guidance ambiguous.
             # Keep each original capture and outcome separately addressable.
             content = sha256_json({key: item for key, item in value.items() if key != "observedOutcome"})
             if content in equivalence:
                 continue
             equivalence.add(content)
-            capsules.append(
-                project_method_capsule(
-                    capsule_id="capsule:captured." + folder.name,
-                    offer_id="offer:captured." + folder.name,
-                    version="1.0.0",
-                    title=value["title"],
-                    task_kind=value["taskKind"],
-                    method=value["method"],
-                    compatibility={
-                        "constraints": [] if value["platform"] == "any" else [value["platform"]],
-                        "toolchain": {},
-                    },
-                )
-            )
+            capsules.append(_project_capture(folder, value))
     return capsules
+
+
+def capture_for_review(store: Path, reference: str, digest: str) -> dict[str, Any]:
+    """Resolve one local capture and verify the same projection that was selected."""
+    match = re.fullmatch(r"offer:captured\.([0-9a-f]{64})", reference)
+    if not match:
+        raise MethodCaptureError("only original private captures can be prepared for sharing")
+    with _capture_folders(store) as folders:
+        folder = store / match[1]
+        if folder not in folders or (folder / "publication.json").exists():
+            raise MethodCaptureError("expected a private capture without an existing public draft")
+        value = _checked_capture(folder)
+        if _project_capture(folder, value)["capsuleDigest"] != digest:
+            raise MethodCaptureError("local capture no longer matches the checked selection")
+        return value
 
 
 def _capture_fingerprint(store_path: Path) -> tuple:

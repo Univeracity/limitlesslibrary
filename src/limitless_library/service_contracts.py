@@ -1445,6 +1445,8 @@ def validate_service_query_result(
             raise PublicServiceContractError("service query result treatment was not requested")
         if treatment != "abstention":
             receiver = query["receiverContext"]
+            if receiver["allowedUse"] not in normalized["selection"]["allowedUses"]:
+                raise PublicServiceContractError("service query result does not permit the requested use")
             targets = receiver["targets"]
             if receiver["compatibilityMode"] == "one-target":
                 targets = [item for item in targets if item["id"] == receiver["selectedTarget"]]

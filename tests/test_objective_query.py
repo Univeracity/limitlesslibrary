@@ -235,6 +235,8 @@ class SignedQueryTransport:
         self.exact = exact
         self.status = 200
         self.corrupt = False
+        self.wrong_use = False
+        self.published_method = None
         self.calls = []
 
     def request(self, method, url, *, headers, body, maximum_bytes, timeout_seconds):
@@ -248,10 +250,10 @@ class SignedQueryTransport:
             action = self.corpus["result"]["nextAction"]
             treatment = "exact-component"
         else:
-            method_record = load_json(ROOT / "examples/publication/method.json")
+            method_record = self.published_method or load_json(ROOT / "examples/publication/method.json")
             selection = {
                 "capabilityId": "capability:observed-adoption",
-                "title": "Observed adoption",
+                "title": query["objective"] if self.published_method else "Observed adoption",
                 "summary": method_record["summary"],
                 "cardDigest": "sha256:" + "4" * 64,
                 "compatibility": {
@@ -261,7 +263,7 @@ class SignedQueryTransport:
                     "platforms": ["any"],
                     "architectures": ["any"],
                 },
-                "allowedUses": ["derive-method"],
+                "allowedUses": [query["receiverContext"]["allowedUse"]],
                 "provenance": {
                     "source": "https://example.com/method",
                     "publisher": "fixture",
@@ -306,6 +308,12 @@ class SignedQueryTransport:
             issued_at=AT,
             signer=self.signer,
         )
+        if self.wrong_use:
+            from limitless_library.contracts import sha256_json, without
+
+            result["selection"]["allowedUses"] = ["derive-method"]
+            result["resultDigest"] = sha256_json(without(without(result, "signature"), "resultDigest"))
+            result["signature"]["value"] = self.signer.sign(canonical_json_bytes(without(result, "signature")))
         if self.corrupt:
             result["selection"]["title"] = "Altered after signing"
         return ServiceHttpResponse(
@@ -448,3 +456,18 @@ def test_real_stdio_captures_then_checks_without_a_seed_catalog(tmp_path: Path) 
     replies = [json.loads(line)["result"]["structuredContent"] for line in response.stdout.splitlines()]
     assert replies[0]["status"] == "registered"
     assert replies[1]["treatment"] == "source-free-method"
+
+
+def test_signature_does_not_authorize_a_different_use(tmp_path: Path):
+    from limitless_library.query_policy import set_device_runtime
+
+    connector, transport, _ = signed_connector()
+    policy = default_query_policy()
+    policy["executionMode"] = "service"
+    transport.wrong_use = True
+    set_device_runtime(policy, "omarchy", use="general-reuse")
+    save_query_policy(tmp_path / "query-policy.json", policy)
+    view = engine(tmp_path, connector_factory=lambda: connector).check({"objective": "Observed adoption"})
+    assert len(transport.calls) == 1
+    assert transport.calls[0]["receiverContext"]["allowedUse"] == "general-reuse"
+    assert view["treatment"] == "abstain" and view["coverage"]["service"] == "verification-failed"

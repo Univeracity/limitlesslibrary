@@ -40,7 +40,14 @@ from .publication import (
     revoke_publication,
     seal_publication_method,
 )
-from .query_policy import QueryPolicyError, load_query_policy, read_private_json, save_query_policy, set_device_runtime
+from .query_policy import (
+    QueryPolicyError,
+    load_query_policy,
+    read_private_json,
+    resolve_receivers,
+    save_query_policy,
+    set_device_runtime,
+)
 from .sandbox import containment_readiness
 from .service_connector import (
     ServiceConnector,
@@ -49,6 +56,7 @@ from .service_connector import (
 )
 from .service_contracts import PublicServiceContractError, validate_service_receiver_context
 from .service_identity import installation_publisher_authority
+from .share_review import prepare_share
 
 
 def _print(value: dict[str, object]) -> None:
@@ -67,7 +75,7 @@ def _format_check(result: dict) -> str:
         lines.append(f"No safe match ({result['reason']}).")
         if result["reason"] == "no-safe-selection":
             if coverage["service"] == "complete":
-                lines.append("Check the target runtime and permissions with limitless query-policy.")
+                lines.append("Check --device-runtime, --device-version and --service-use against the real task.")
             lines.append("After checking your solution, save a private method with limitless remember.")
     else:
         lines.append(f"{plain(selected['title'])} ({result['origin']}, {plain(selected['license'])})")
@@ -180,8 +188,19 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("--format", choices=("json", "text"), default="json")
 
     feedback = subparsers.add_parser("record-outcome", help="retain a private self-report for an existing queryRef")
-    feedback.add_argument("--input", required=True, type=Path, help="owner-private bounded outcome JSON")
+    source = feedback.add_mutually_exclusive_group(required=True)
+    source.add_argument("--input", type=Path, help="owner-private bounded outcome JSON")
+    source.add_argument("--checks-passed", metavar="QUERY_REF", help="report successful receiver checks privately")
     feedback.add_argument("--query-state", type=Path)
+
+    review = subparsers.add_parser("prepare-share", help="preview one checked private method offline")
+    review.add_argument("--feedback-ref", required=True)
+    review.add_argument("--method-store", type=Path)
+    review.add_argument("--query-state", type=Path)
+    review.add_argument(
+        "--approve-cc0", metavar="REVIEW_DIGEST",
+        help="confirm authority to dedicate this method to CC0 and stage the reviewed proposal locally",
+    )
 
     query_policy = subparsers.add_parser(
         "query-policy", help="inspect or configure separate objective-query permission"
@@ -189,9 +208,14 @@ def _parser() -> argparse.ArgumentParser:
     query_policy.add_argument("--path", type=Path)
     query_policy.add_argument("--execution-mode", choices=["local", "service"])
     query_policy.add_argument("--local-receiver", type=Path)
-    target = query_policy.add_mutually_exclusive_group()
-    target.add_argument("--service-receiver", type=Path)
-    target.add_argument("--device-runtime", help="declare the method target on this device, or 'any' to reset")
+    query_policy.add_argument("--service-receiver", type=Path)
+    for command in (check, query_policy):
+        command.add_argument("--device-runtime", help="method target on this device, e.g. omarchy, python or any")
+        command.add_argument("--device-version", help="actual target version for this runtime, e.g. 3.12")
+        command.add_argument(
+            "--service-use", choices=("general-reuse", "derive-method"),
+            help="intended use of the guidance, checked against the publisher's grant",
+        )
     query_policy.add_argument("--allow-exact", action="store_true")
     query_policy.add_argument("--method-only", action="store_true")
     query_policy.add_argument("--requested-use", action="append")
@@ -321,6 +345,15 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _device_options(args: argparse.Namespace, policy: dict) -> bool:
+    if args.device_runtime is None and args.device_version is None and args.service_use is None:
+        return False
+    if getattr(args, "service_receiver", None) is not None:
+        raise QueryPolicyError("choose a receiver file or a device declaration")
+    set_device_runtime(policy, args.device_runtime, version=args.device_version, use=args.service_use)
+    return True
+
+
 def main() -> None:
     args = _parser().parse_args()
     try:
@@ -333,10 +366,17 @@ def main() -> None:
             catalog = (
                 LocalCatalog(args.catalog) if args.catalog is not None else LocalCatalog.empty(method_store.parent)
             )
+            def receivers(policy: dict) -> tuple[dict, dict]:
+                # Leave the stored consent snapshot intact for the pre-transfer check.
+                effective = dict(policy)
+                _device_options(args, effective)
+                return resolve_receivers(effective)
+
             engine = ObjectiveQueryEngine(
                 CapturedMethodCatalog(catalog, method_store),
                 policy_path=args.query_policy or method_store.parent / "query-policy.json",
                 state_dir=args.query_state or method_store.parent / "queries",
+                receiver_resolver=receivers,
             )
             result = engine.check({"objective": args.objective})
             if args.format == "text":
@@ -347,7 +387,20 @@ def main() -> None:
                 _print(result)
         elif args.command == "record-outcome":
             state = args.query_state or default_method_store().parent / "queries"
-            _print(record_method_feedback(state, read_private_json(args.input, maximum=8 * 1024)))
+            outcome = read_private_json(args.input, maximum=8 * 1024) if args.input else {
+                "queryRef": args.checks_passed, "status": "succeeded", "reasonCode": "checks-passed", "note": "",
+            }
+            report = record_method_feedback(state, outcome)
+            _print(report)
+            if args.checks_passed and sys.stderr.isatty():
+                print(
+                    "For your own private method, preview a shareable draft locally with "
+                    f"limitless prepare-share --feedback-ref {report['feedbackRef']}", file=sys.stderr,
+                )
+        elif args.command == "prepare-share":
+            store = args.method_store or default_method_store()
+            _print(prepare_share(store, args.query_state or store.parent / "queries", args.feedback_ref,
+                                 approve_cc0=args.approve_cc0))
         elif args.command == "query-policy":
             path = args.path or default_method_store().parent / "query-policy.json"
             policy = load_query_policy(path)
@@ -364,8 +417,7 @@ def main() -> None:
             if args.allow_exact or args.method_only:
                 policy["allowExact"] = args.allow_exact
                 changed = True
-            if args.device_runtime is not None:
-                set_device_runtime(policy, args.device_runtime)
+            if _device_options(args, policy):
                 changed = True
             for values, key in ((args.requested_use, "requestedUses"), (args.tenant_scope, "tenantScopes")):
                 if values:

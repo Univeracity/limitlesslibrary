@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 from pathlib import Path
 from typing import Any
@@ -42,6 +43,55 @@ def _selection(payload: dict[str, Any]) -> dict[str, Any]:
     raise MethodFeedbackError("outcome requires a selected, privately bound result")
 
 
+def _binding(payload: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "selection": _selection(payload),
+        "receiverDigest": sha256_json({"local": payload["receiver"], "service": payload["serviceReceiver"]}),
+    }
+
+
+def checked_local_selection(query_state: Path, feedback_ref: str) -> dict[str, Any]:
+    """Resolve a successful self-report without treating it as an attestation."""
+    match = re.fullmatch(r"feedback:([0-9a-f]{64})", feedback_ref)
+    if not match:
+        raise MethodFeedbackError("expected a private feedback reference")
+    try:
+        root = private_directory(query_state.parent / "method-feedback", create=False)
+        report = read_private_json(root / (match[1] + ".json"), maximum=MAX_FEEDBACK_BYTES)
+        identity = report["identity"]
+        if (
+            report["schemaVersion"] != "limitless.private-reuse-feedback/1.0"
+            or report["feedbackRef"] != feedback_ref
+            or report["assurance"] != "self-reported"
+            or report["feedbackDigest"] != sha256_json(without(report, "feedbackDigest"))
+            or sha256_json(identity) != "sha256:" + match[1]
+            or identity["status"] != "succeeded"
+            or identity["reasonCode"] != "checks-passed"
+        ):
+            raise MethodFeedbackError("a successful checks-passed report is required")
+        payload = load_query_record(query_state, identity["queryRef"])
+        binding = _binding(payload)
+        selection = binding["selection"]
+        if (
+            identity["binding"] != binding or selection["origin"] != "local"
+            or selection["treatment"] != "source-free-method"
+        ):
+            raise MethodFeedbackError("report must match a private method on this receiver")
+        # Only the explicit review path reads other outcomes. A second report
+        # cannot erase counterevidence from the same check.
+        for index, path in enumerate(root.glob("*.json")):
+            if index >= MAX_FEEDBACK_RECORDS:
+                raise MethodFeedbackError("feedback exceeds its supported bound")
+            other = read_private_json(path, maximum=MAX_FEEDBACK_BYTES)["identity"]
+            if other["queryRef"] == identity["queryRef"] and other["status"] != "succeeded":
+                raise MethodFeedbackError("conflicting reports require a fresh query and checks")
+        return selection
+    except MethodFeedbackError:
+        raise
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise MethodFeedbackError("feedback or selected method cannot be verified") from error
+
+
 def record_method_feedback(
     query_state: Path, arguments: dict[str, Any], *, feedback_dir: Path | None = None
 ) -> dict[str, Any]:
@@ -49,11 +99,7 @@ def record_method_feedback(
     try:
         validate(arguments, "method-feedback-input-1.0.schema.json", "method feedback")
         payload = load_query_record(query_state, arguments["queryRef"])
-        selection = _selection(payload)
-        binding = {
-            "selection": selection,
-            "receiverDigest": sha256_json({"local": payload["receiver"], "service": payload["serviceReceiver"]}),
-        }
+        binding = _binding(payload)
     except (SchemaError, OSError, ValueError, KeyError, TypeError) as error:
         raise MethodFeedbackError("outcome cannot be bound to a valid private selection") from error
     identity = {

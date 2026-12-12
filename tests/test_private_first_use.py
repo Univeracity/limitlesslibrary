@@ -63,3 +63,45 @@ def test_device_target_never_enables_transfers_or_overwrites_custom_facts(tmp_pa
         set_device_runtime(policy, "python")
     with pytest.raises(QueryPolicyError):
         set_device_runtime({**policy, "allowExact": True}, "python")
+
+
+def test_one_search_target_and_owner_settings_are_separate(tmp_path):
+    from limitless_library.objective_query import load_query_record
+
+    args = ("--device-runtime", "python", "--device-version", "3.12", "--service-use", "general-reuse")
+    result = json.loads(cli(tmp_path, "check", "--objective", OBJECTIVE, *args))
+    record = load_query_record(tmp_path / "data/limitless-library/queries", result["queryRef"])
+    assert result["coverage"]["service"] == "disabled"
+    assert record["serviceReceiver"]["targets"][0]["versionRange"] == "3.12"
+    assert record["serviceReceiver"]["allowedUse"] == "general-reuse"
+    assert json.loads(cli(tmp_path, "query-policy"))["policy"] == default_query_policy()
+    saved = json.loads(cli(tmp_path, "query-policy", *args))["policy"]
+    assert saved["serviceReceiver"] == record["serviceReceiver"]
+    assert saved["executionMode"] == "local" and not saved["allowExact"]
+    changed = json.loads(cli(tmp_path, "query-policy", "--device-runtime", "omarchy"))["policy"]
+    assert changed["serviceReceiver"]["targets"][0]["versionRange"] == "any"
+    assert changed["serviceReceiver"]["allowedUse"] == "general-reuse"
+    reset = cli(tmp_path, "query-policy", "--device-runtime", "any", "--service-use", "derive-method")
+    assert json.loads(reset)["policy"] == default_query_policy()
+
+
+@pytest.mark.parametrize("runtime,version", [(None, "3.12"), ("any", "3"), ("python", "*"),
+                                             ("python", ">=3.11"), ("python", "3.12."), ("python", "٣")])
+def test_version_requires_a_concrete_named_target(runtime, version):
+    policy = default_query_policy()
+    with pytest.raises(QueryPolicyError):
+        set_device_runtime(policy, runtime, version=version)
+    assert policy == default_query_policy()
+
+
+def test_capturing_first_permits_later_policy_and_separate_offline_review(tmp_path):
+    cli(tmp_path, "remember", data=EXAMPLE.read_bytes())
+    cli(tmp_path, "query-policy", "--device-runtime", "omarchy")
+    result = json.loads(cli(tmp_path, "check", "--objective", OBJECTIVE))
+    report = json.loads(cli(tmp_path, "record-outcome", "--checks-passed", result["queryRef"]))
+    args = ("prepare-share", "--feedback-ref", report["feedbackRef"])
+    preview = json.loads(cli(tmp_path, *args))
+    assert preview["status"] == "preview" and not list(tmp_path.rglob("draft.json"))
+    staged = json.loads(cli(tmp_path, *args, "--approve-cc0", preview["reviewDigest"]))
+    assert not staged["submitted"] and Path(staged["draftPath"]).is_file()
+    assert not list(tmp_path.rglob("publication.json"))

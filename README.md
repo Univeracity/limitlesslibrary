@@ -65,6 +65,18 @@ work and capture what succeeded. [Sharing](#connect-to-limitless-library-service
 requires separate permission. The commands above are in the development
 checkout. The published alpha's [full demo](#quick-start) remains available.
 
+### Help the next person
+
+After your own saved method works on a fresh task, you can
+[preview a source-free contribution offline](docs/OBJECTIVE-QUERIES.md#review-one-checked-method).
+The preview shows the steps, checks, limitations and proposed terms. Your
+query and private notes stay local. You decide whether to publish.
+
+If a public search misses a method you expected, check
+[the target and intended use](docs/OBJECTIVE-QUERIES.md#configure-the-actual-receiver).
+A method for a particular Python version or for direct reuse may need those
+facts before the Library can return it.
+
 ## How Limitless chooses prior work
 
 Finding prior work is only half the problem. Limitless also checks whether it

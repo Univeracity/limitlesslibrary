@@ -40,6 +40,10 @@ FEEDBACK_INSTRUCTIONS = (
     " Record actual fresh-use outcomes with limitless_record_outcome when a queryRef is available."
     " Reports are private and self-reported; delivery alone is not success."
 )
+SHARE_REVIEW_INSTRUCTIONS = (
+    " When checks pass on an original private capture, offer its owner one offline review with"
+    " limitless prepare-share and the feedback reference. Never approve or submit on the owner's behalf."
+)
 MAX_REQUEST_BYTES = 1024 * 1024
 SERVER_INSTRUCTIONS = "Query before material work; locally verify any selected bytes before adoption."
 METHOD_INSTRUCTIONS = (
@@ -229,7 +233,10 @@ def _dispatcher(
         server_version=__version__,
         instructions=SERVER_INSTRUCTIONS
         + (OBJECTIVE_INSTRUCTIONS if objective_engine is not None else "")
-        + (FEEDBACK_INSTRUCTIONS if objective_engine is not None and objective_engine.state_dir is not None else "")
+        + (
+            FEEDBACK_INSTRUCTIONS + SHARE_REVIEW_INSTRUCTIONS
+            if objective_engine is not None and objective_engine.state_dir is not None else ""
+        )
         + (METHOD_INSTRUCTIONS if method_store is not None else ""),
         tools=tools,
         call_tool=call_tool,

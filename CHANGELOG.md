@@ -2,6 +2,13 @@
 
 ## 0.1.0a2 - Unreleased
 
+- Accept a local target version and intended use per check or in owner
+  settings. Verify requested use independently in signed responses.
+- Offer an offline contribution preview for a checked private method. Bind
+  approval to the reviewed content and keep publication a separate action.
+- Create the private data directory consistently when a first capture or
+  check precedes policy setup.
+
 - Anchor exact installation to receiver directory descriptors and refuse unsafe
   parent permissions or symlink substitutions, preserving existing recipes and receipts.
 - Save private guidance from standard input with `remember`, inspect a readable

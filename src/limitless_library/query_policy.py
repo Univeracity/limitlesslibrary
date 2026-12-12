@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import secrets
 import stat
 from pathlib import Path
@@ -82,6 +83,9 @@ def private_directory(path: Path, *, create: bool = True) -> Path:
     if not selected.is_absolute() or ".." in selected.parts or selected.is_symlink():
         raise QueryPolicyError("private directory must be absolute and not a symbolic link")
     if create:
+        # mkdir(parents=True) applies the private mode only to the leaf.
+        if selected.parent.name == "limitless-library":
+            selected.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         selected.mkdir(parents=True, exist_ok=True, mode=0o700)
     info = selected.lstat()
     if not stat.S_ISDIR(info.st_mode) or os.name == "posix" and (info.st_uid != os.geteuid() or info.st_mode & 0o077):
@@ -133,19 +137,39 @@ def save_query_policy(path: Path, value: dict[str, Any]) -> dict[str, Any]:
     return checked
 
 
-def set_device_runtime(policy: dict[str, Any], runtime: str) -> None:
+def set_device_runtime(
+    policy: dict[str, Any], runtime: str | None, *, version: str | None = None, use: str | None = None
+) -> None:
     """Change only a method-only, single local target. Never replace a custom receiver."""
     if policy["allowExact"] or policy["localReceiver"] is not None:
         raise QueryPolicyError("a custom or exact receiver needs explicit receiver files")
     _, device = resolve_receivers(default_query_policy())
     existing = policy["serviceReceiver"]
     target = device["targets"][0]
+    uses = {"derive-method", "general-reuse"}
+    version_pattern = r"[0-9]{1,9}(?:\.[0-9]{1,9}){0,3}"
     if existing is not None:
-        target["runtime"] = existing["targets"][0]["runtime"]
+        current = existing["targets"][0]
+        target["runtime"] = current["runtime"]
+        if current["versionRange"] == "any" or re.fullmatch(version_pattern, current["versionRange"]):
+            target["versionRange"] = current["versionRange"]
+        if existing["allowedUse"] in uses:
+            device["allowedUse"] = existing["allowedUse"]
         if existing != device:
             raise QueryPolicyError("refusing to replace a custom receiver with this device")
-    target["runtime"] = runtime
-    candidate = {**policy, "serviceReceiver": None if runtime == "any" else device}
+    if version is not None and (runtime in {None, "any"} or not re.fullmatch(version_pattern, version)):
+        raise QueryPolicyError("--device-version needs a named --device-runtime and a numeric version such as 3.12")
+    if use is not None:
+        if use not in uses:
+            raise QueryPolicyError("unsupported method use")
+        device["allowedUse"] = use
+    if runtime is not None:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]{0,63}", runtime):
+            raise QueryPolicyError("use a short runtime name, such as omarchy or python")
+        target["runtime"] = runtime
+        target["versionRange"] = version or "any"
+    reset = target["runtime"] == "any" and device["allowedUse"] == "derive-method"
+    candidate = {**policy, "serviceReceiver": None if reset else device}
     policy["serviceReceiver"] = validate_query_policy(candidate)["serviceReceiver"]
 
 

@@ -45,10 +45,28 @@ For method searches on this device, name the actual target if you know it.
 For example, an editor checking a media pipeline can run
 `limitless query-policy --device-runtime media-pipeline`. A package maintainer
 working on an Omarchy target on this device can use `--device-runtime omarchy`.
-This saves the current device facts and target runtime. It leaves service
-consent unchanged. Use `--device-runtime any` to return to automatic device
-facts. An unspecified runtime only qualifies for runtime-independent methods.
-Use a receiver file below for version-specific work or a different target.
+These commands save device facts. You can also declare them for one check.
+Neither action activates the service or changes search consent.
+
+```sh
+limitless check --objective "Preserve AUR overlay patches when upstream changes" \
+  --device-runtime omarchy --service-use general-reuse
+limitless check --objective "Find shared-binding collisions" \
+  --device-runtime python --device-version 3.12
+```
+
+Use `general-reuse` to apply existing guidance directly and the default
+`derive-method` when deriving a method. The service must permit the requested
+use. There is no automatic retry under another use. Name only an actual local
+target. An unspecified runtime only qualifies for runtime-independent methods.
+Supply a numeric version with its runtime when known. Naming a runtime without
+a version clears any previous version for that device. Use a receiver file for
+remote, multi-target or exact-component work.
+
+To persist the Omarchy choice use `limitless query-policy --device-runtime
+omarchy --service-use general-reuse`. To restore automatic local facts and
+the default use, run `limitless query-policy --device-runtime any --service-use
+derive-method`. Both keep the owner's existing search consent.
 
 Add `--format text` to `limitless check` to read the steps and checks in a
 terminal. The default output remains JSON. To save your own method privately,
@@ -168,3 +186,41 @@ an owner-private input JSON file and the corresponding `--query-state`.
 Publisher feedback and independently checked receiver outcomes still require
 separate qualification and authorization; these private reports do not grant
 either.
+
+
+## Review one checked method
+
+Use this path for an original private `remember` capture. Run a fresh
+`limitless check` in JSON mode and apply the method. Once you have performed
+its checks successfully, use the returned `queryRef`, then the resulting
+`feedbackRef`.
+
+```sh
+limitless record-outcome --checks-passed "$QUERY_REF"
+limitless prepare-share --feedback-ref "$FEEDBACK_REF"
+```
+
+This previews the proposed public method, draft, build context and summary of
+the self-report. It excludes the objective, observation, private notes and
+receiver records. Read every field for secrets or identifying text you may
+have put into the method yourself. Discard the preview to decline. For edits,
+capture the corrected method and check it again. Conflicting failures require
+a fresh check. Service results, queued contributions and native plugin drafts
+are ineligible.
+
+Only if you have authority to dedicate the method to CC0 and intend to allow
+both general reuse and derivation, confirm the exact preview's `reviewDigest`.
+
+```sh
+limitless prepare-share --feedback-ref "$FEEDBACK_REF" --approve-cc0 "$REVIEW_DIGEST"
+```
+
+This writes a private draft outside automatic sync. Neither command sends
+anything. Use the returned `draftPath` unchanged only if you also decide to
+[authorize publication](MANAGED-SERVICE.md#explicit-anonymous-publication).
+Publication separately identifies the publisher and signs the submission
+under the current service policy. Edits to the staged method or draft stop
+that submission. A pending submission still needs admission.
+
+For custom storage, pass the same `--query-state` to all three commands and
+the same `--method-store` to both review commands as for the original check.
