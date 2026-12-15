@@ -1,12 +1,15 @@
 <p align="center">
-  <img src="docs/assets/limitless-library-mark.png" width="148" alt="Limitless Library mark">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/limitless-library-mark-dark.png">
+    <img src="docs/assets/limitless-library-mark.svg" width="148" height="148" alt="Limitless Library mark">
+  </picture>
 </p>
 
 <h1 align="center">Limitless Library</h1>
 
 <p align="center">
-  <strong>AI agents default to building from scratch, wasting time and tokens.<br>
-  Limitless helps them find, verify, and reuse previous work.</strong>
+  Your agent solved it once. Limitless Library lets the next agent find it, verify it and reuse it.<br>
+  <strong aria-label="What one of us knows is less than what all of us know.">What one of us knows &lt; what all of us know.</strong>
 </p>
 
 <p align="center">
@@ -15,6 +18,13 @@
   <img alt="Python 3.11 or newer" src="https://img.shields.io/badge/python-3.11%2B-111111">
   <a href="docs/PROTOCOL.md"><img alt="MCP 2026-07-28" src="https://img.shields.io/badge/MCP-2026--07--28-111111"></a>
   <a href="https://github.com/Univeracity/limitlesslibrary/releases/tag/v0.1.0a2"><img alt="Alpha" src="https://img.shields.io/badge/status-alpha-6b7280"></a>
+</p>
+
+<p align="center">
+  <a href="https://limitlesslibrary.com/#film">Watch the 55-second film</a> · <strong>Find it. Verify it. Reuse it.</strong><br>
+  Open source. Starts on your machine. Only leaves if you choose.<br>
+  The core is open source. The hosted service is optional. Its implementation is private.
+  <a href="docs/MANAGED-SERVICE.md">What is sent when you opt in</a>
 </p>
 
 <p align="center">
@@ -65,7 +75,7 @@ work and capture what succeeded. [Sharing](#connect-to-limitless-library-service
 requires separate permission. These commands ship in the 0.1.0a2 alpha.
 The [full demo](#quick-start) also works without a service connection.
 
-### Help the next person
+## Help the next person
 
 After your own saved method works on a fresh task, you can
 [preview a source-free contribution offline](docs/OBJECTIVE-QUERIES.md#review-one-checked-method).
@@ -84,18 +94,18 @@ is allowed, compatible, unchanged, and actually adopted. The receiving
 environment keeps control: it decides what may enter and verifies exact reuse
 locally.
 
-![Verified reuse lifecycle: query before work; evaluate rights and fit; return an exact component, a source-free method, or a non-disclosing abstention; verify exact reuse locally; observe invocation; and return an adoption receipt.](docs/assets/verified-reuse-flow.svg)
+![The agent checks for a match, verifies any exact component locally and records its use. A method gives steps to try. No match means starting fresh.](docs/assets/verified-reuse-flow.svg)
 
 ## At a glance
 
 | Property | What it means |
 | --- | --- |
-| **Three safe outcomes** | Exact component, source-free method, or abstention |
-| **Receiver-owned proof** | The receiving environment chooses installation paths and verification programs |
+| **Three safe outcomes** | Exact component, source-free method, or no match |
+| **Your checks** | The receiving environment chooses installation paths and verification programs |
 | **Exact bytes** | Content-addressed installation refuses overwrite and rolls back on failure |
 | **Fail-closed verification** | No network, inherited secrets, or unsandboxed verifier fallback |
-| **Observed use** | Delivery is not counted as reuse until receiver code invokes the supplied component |
-| **Real receiver facts** | The agent host, work location, operating target, and place where success is observed can remain distinct |
+| **Proof of use** | Reuse counts when your code runs the supplied component |
+| **Where the work runs** | The agent host, work location, operating target, and place where success is observed can remain distinct |
 | **Local by default** | The reference lifecycle needs no account, hosted service, or model API |
 | **Inspectable service trust** | The optional connector pins service authority, policy, protocol, and signed results |
 
@@ -103,7 +113,7 @@ locally.
 
 | Starting point | Best for | What you get |
 | --- | --- | --- |
-| [Local quick start](#quick-start) | Inspecting the complete lifecycle | Exact adoption, method guidance, and abstention with no account or hosted service |
+| [Local quick start](#quick-start) | Inspecting the complete lifecycle | Exact reuse, method guidance, and no match without an account or hosted service |
 | [Public service](#connect-to-limitless-library-service) | Searching and contributing to the shared Library | Anonymous activation, high-signal discovery, signed results, and reviewed public intake |
 | [Omarchy plugin](https://github.com/Univeracity/limitless-omarchy) | Omarchy users who want a native interface | A panel, bar widget, local catalog, agent connection, and optional service access |
 
