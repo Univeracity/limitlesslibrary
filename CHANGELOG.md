@@ -4,6 +4,9 @@
 
 - Use `check --method-ref` to recheck a specific private capture before
   sharing. Ordinary searches still abstain on ties and retain every revision.
+- Opt into public method citations with `check --with-attribution` or
+  `limitless-mcp --with-attribution`. The new 1.1 view projects the signed
+  source and publisher. Existing tools and the default 1.0 result stay available.
 
 ## 0.1.0a2 - 2026-12-12
 

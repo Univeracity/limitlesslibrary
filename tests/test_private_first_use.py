@@ -36,6 +36,9 @@ def test_private_first_use(tmp_path):
     result = json.loads(cli(tmp_path, *args))
     assert result["origin"] == "local" and result["coverage"]["service"] == "disabled"
     assert result["assurance"]["outcome"] == "not-asserted"
+    attributed = json.loads(cli(tmp_path, *args, "--with-attribution"))
+    assert attributed["schemaVersion"] == "limitless.objective-result/1.1"
+    assert attributed["attribution"] is None and attributed["selection"] == result["selection"]
     text = cli(tmp_path, *args, "--format", "text")
     assert result["selection"]["title"] in text and "Passing CI alone" in text
     assert "No safe match" in cli(tmp_path, "check", *store, "--objective", "Align subtitle timestamps",

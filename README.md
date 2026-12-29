@@ -273,6 +273,11 @@ component, or “start fresh.” The original structured query tool remains avai
 You can also use `limitless check --objective "Verify observed adoption"` without
 a seed catalog; it searches your private captured methods.
 
+To [recheck a correction](docs/OBJECTIVE-QUERIES.md#review-one-checked-method)
+when two versions tie, add `--method-ref` with the reference from `remember`.
+For [public method citations](docs/OBJECTIVE-QUERIES.md#cite-a-public-method),
+add `--with-attribution` to the original check. Neither option enables hosted search.
+
 Objective queries stay local until you explicitly enable service search:
 
 ```bash

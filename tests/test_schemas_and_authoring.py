@@ -23,6 +23,7 @@ def test_all_bundled_schemas_are_valid_draft_2020_12() -> None:
         "method-feedback-result-1.0.schema.json",
         "objective-query-1.0.schema.json",
         "objective-result-1.0.schema.json",
+        "objective-result-1.1.schema.json",
         "query-0.1.schema.json",
         "query-policy-1.0.schema.json",
         "receiver-environment-profile-1.0.schema.json",
@@ -32,6 +33,17 @@ def test_all_bundled_schemas_are_valid_draft_2020_12() -> None:
     ]
     for name in names:
         Draft202012Validator.check_schema(load_schema(name))
+
+
+def test_attribution_keeps_the_existing_result_constraints() -> None:
+    base = load_schema("objective-result-1.0.schema.json")
+    attributed = load_schema("objective-result-1.1.schema.json")
+    assert attributed["required"] == [*base["required"], "attribution"]
+    assert attributed["$defs"] == base["$defs"]
+    assert all(rule in attributed["allOf"] for rule in base["allOf"])
+    for name, rule in base["properties"].items():
+        if name != "schemaVersion":
+            assert attributed["properties"][name] == rule
 
 
 def test_capsule_sealing_reproduces_checked_in_manifest() -> None:

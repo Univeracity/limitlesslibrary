@@ -79,6 +79,10 @@ def _format_check(result: dict) -> str:
             lines.append("After checking your solution, save a private method with limitless remember.")
     else:
         lines.append(f"{plain(selected['title'])} ({result['origin']}, {plain(selected['license'])})")
+        if result.get("attribution"):
+            credit = result["attribution"]
+            lines.append(f"Publisher {plain(credit['publisher'])}")
+            lines.append(f"Source {plain(credit['source'])}")
         if result["treatment"] == "source-free-method":
             method = selected["method"]
             lines.extend(["Guidance to review before use", plain(method["summary"])])
@@ -180,6 +184,10 @@ def _parser() -> argparse.ArgumentParser:
 
     check = subparsers.add_parser("check", help="check reusable work with only a concise objective")
     check.add_argument("--objective", required=True)
+    check.add_argument(
+        "--with-attribution", action="store_true",
+        help="return objective result 1.1 with the public method source and publisher when available",
+    )
     source = check.add_mutually_exclusive_group()
     source.add_argument("--catalog", type=Path)
     source.add_argument(
@@ -383,7 +391,9 @@ def main() -> None:
                 state_dir=args.query_state or method_store.parent / "queries",
                 receiver_resolver=receivers,
             )
-            result = engine.check({"objective": args.objective}, method_ref=args.method_ref)
+            result = engine.check(
+                {"objective": args.objective}, method_ref=args.method_ref, with_attribution=args.with_attribution
+            )
             if args.format == "text":
                 print(_format_check(result))
             elif args.output is not None:
