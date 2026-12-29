@@ -180,7 +180,12 @@ def _parser() -> argparse.ArgumentParser:
 
     check = subparsers.add_parser("check", help="check reusable work with only a concise objective")
     check.add_argument("--objective", required=True)
-    check.add_argument("--catalog", type=Path)
+    source = check.add_mutually_exclusive_group()
+    source.add_argument("--catalog", type=Path)
+    source.add_argument(
+        "--method-ref", metavar="METHOD_REF",
+        help="recheck only this private capture from remember, without service search",
+    )
     check.add_argument("--method-store", type=Path)
     check.add_argument("--query-policy", type=Path)
     check.add_argument("--query-state", type=Path)
@@ -378,7 +383,7 @@ def main() -> None:
                 state_dir=args.query_state or method_store.parent / "queries",
                 receiver_resolver=receivers,
             )
-            result = engine.check({"objective": args.objective})
+            result = engine.check({"objective": args.objective}, method_ref=args.method_ref)
             if args.format == "text":
                 print(_format_check(result))
             elif args.output is not None:

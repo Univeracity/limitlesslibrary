@@ -122,7 +122,8 @@ class ObjectiveQueryEngine:
             self._connector = self._factory()
         return self._connector
 
-    def check(self, arguments: dict[str, Any]) -> dict[str, Any]:
+    def check(self, arguments: dict[str, Any], *, method_ref: str | None = None) -> dict[str, Any]:
+        """Only an owner can scope the check to a capture, outside agent arguments."""
         try:
             validate(arguments, "objective-query-1.0.schema.json", "objective query")
             objective = arguments["objective"].strip()
@@ -133,14 +134,19 @@ class ObjectiveQueryEngine:
         except (SchemaError, QueryPolicyError) as error:
             raise ObjectiveQueryError(str(error)) from error
         evaluated_at = self._now()
-        match, complete = self.catalog.query_objective(
-            objective,
-            receiver=receiver,
-            requested_uses=tuple(policy["requestedUses"]),
-            tenant_scopes=tuple(policy["tenantScopes"]),
-            evaluated_at=evaluated_at,
-            allow_exact=policy["allowExact"] and policy["localReceiver"] is not None,
-        )
+        options = {
+            "receiver": receiver,
+            "requested_uses": tuple(policy["requestedUses"]),
+            "tenant_scopes": tuple(policy["tenantScopes"]),
+            "evaluated_at": evaluated_at,
+            "allow_exact": policy["allowExact"] and policy["localReceiver"] is not None,
+        }
+        use_service = method_ref is None and policy["executionMode"] == "service"
+        if method_ref is None:
+            match, complete = self.catalog.query_objective(objective, **options)
+        else:
+            scoped = self.catalog.private_recheck_catalog(method_ref)
+            match, complete = scoped.query_objective(objective, **options), True
         coverage = {"local": "complete" if complete else "partial", "service": "disabled", "continuation": "available"}
         selection = None
         origin = None
@@ -163,9 +169,9 @@ class ObjectiveQueryEngine:
                 "license": chosen["capsule"]["license"],
                 "method": chosen["offer"]["method"],
             }
-            if policy["executionMode"] == "service":
+            if use_service:
                 coverage["service"] = "not-needed"
-        elif policy["executionMode"] == "service":
+        elif use_service:
             try:
                 connector = self._service()
                 query = connector.build_query(
@@ -246,6 +252,8 @@ class ObjectiveQueryEngine:
             "serviceQuery": query,
             "serviceResult": service_result,
         }
+        if method_ref is not None:
+            payload["requestedMethodRef"] = method_ref
         try:
             if self.state_dir is None or os.name != "posix":
                 raise ObjectiveQueryError("private continuation storage is unavailable")

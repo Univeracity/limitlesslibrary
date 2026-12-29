@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Use `check --method-ref` to recheck a specific private capture before
+  sharing. Ordinary searches still abstain on ties and retain every revision.
+
 ## 0.1.0a2 - 2026-12-12
 
 - Accept a local target version and intended use per check or in owner

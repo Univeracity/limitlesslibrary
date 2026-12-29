@@ -43,6 +43,26 @@ def test_private_first_use(tmp_path):
     assert not list(tmp_path.rglob("publication.json"))
 
 
+def test_owner_can_recheck_a_correction_and_preview_only_that_revision(tmp_path):
+    value = json.loads(EXAMPLE.read_bytes())
+    original = json.loads(cli(tmp_path, "remember", data=EXAMPLE.read_bytes()))
+    check = ("check", "--objective", value["title"])
+    first = json.loads(cli(tmp_path, *check))
+    value["method"]["limitations"] = ["Only after reviewing the dependency diff."]
+    corrected = json.loads(cli(tmp_path, "remember", data=json.dumps(value).encode()))
+    assert original["methodRef"] != corrected["methodRef"]
+    assert json.loads(cli(tmp_path, *check))["reason"] == "no-safe-selection"
+
+    fresh = json.loads(cli(tmp_path, *check, "--method-ref", corrected["methodRef"]))
+    assert fresh["queryRef"] and fresh["queryRef"] != first["queryRef"]
+    assert fresh["selection"]["reference"] == "offer:captured." + corrected["methodRef"][7:]
+    feedback = json.loads(cli(tmp_path, "record-outcome", "--checks-passed", fresh["queryRef"]))
+    preview = json.loads(cli(tmp_path, "prepare-share", "--feedback-ref", feedback["feedbackRef"]))
+    assert preview["proposal"]["method"] == value["method"]
+    assert not list(tmp_path.rglob("publication.json"))
+    assert not list(tmp_path.rglob("draft.json"))
+
+
 @pytest.mark.parametrize("bad", [b'{"a":1,"a":2}', b"\xff", b" " * 65537, b"9" * 10000, b"[]"])
 def test_private_input_is_bounded_and_strict(tmp_path, bad):
     cli(tmp_path, "remember", data=bad, status=2)

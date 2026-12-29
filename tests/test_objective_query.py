@@ -14,7 +14,7 @@ from limitless_library.catalog import LocalCatalog
 from limitless_library.contracts import canonical_json_bytes, load_json
 from limitless_library.mcp_protocol import modern_metadata
 from limitless_library.mcp_server import OBJECTIVE_TOOL_NAME, REGISTER_METHOD_TOOL_NAME
-from limitless_library.method_capture import CapturedMethodCatalog, register_method
+from limitless_library.method_capture import CapturedMethodCatalog, MethodCaptureError, register_method
 from limitless_library.method_projection import project_method_capsule
 from limitless_library.objective_query import (
     ObjectiveQueryEngine,
@@ -94,6 +94,56 @@ def test_objective_uses_private_capture_and_keeps_a_recoverable_local_binding(tm
     assert saved["serviceQuery"] is saved["serviceResult"] is None
     assert next((tmp_path / "queries").glob("query-*.json")).stat().st_mode & 0o077 == 0
     assert not (tmp_path / "query-policy.json").exists()
+
+
+def test_explicit_recheck_preserves_both_revisions_and_each_observation(tmp_path: Path):
+    original = load_json(ROOT / "examples/remember.json")
+    edited = {**original, "method": {**original["method"], "limitations": ["Use after review only."]}}
+    repeated = {**edited, "observedOutcome": "A second review confirmed the expected patch."}
+    args = {"objective": original["title"]}
+    for index, item in enumerate((original, edited)):
+        root = tmp_path / str(index)
+        register_method(root / "methods", item)
+        assert engine(root).check(args)["reason"] == "matched-local"
+
+    store = tmp_path / "methods"
+    client = engine(tmp_path, connector_factory=no_service)
+    refs = [register_method(store, item)["methodRef"] for item in (edited, repeated)]
+    assert client.check(args)["reason"] == "matched-local"
+    refs.append(register_method(store, original)["methodRef"])
+    assert client.check(args)["selection"] is None
+    before = {path: path.read_bytes() for path in store.glob("*/*.json")}
+    for ref in refs:
+        result = client.check(args, method_ref=ref)
+        assert result["selection"]["reference"] == "offer:captured." + ref[7:]
+        record = load_query_record(tmp_path / "queries", result["queryRef"])
+        assert record["requestedMethodRef"] == ref
+        assert record["serviceQuery"] is record["serviceResult"] is None
+    assert client.check(args)["selection"] is None
+    assert {path: path.read_bytes() for path in store.glob("*/*.json")} == before
+
+
+def test_recheck_cannot_widen_search_or_skip_policy(tmp_path: Path):
+    store = tmp_path / "methods"
+    ref = capture(store)["methodRef"]
+    other = capture(store, title="Restore subtitle timing")["methodRef"]
+    policy = {**default_query_policy(), "executionMode": "service"}
+    client = engine(tmp_path, connector_factory=no_service)
+    args = {"objective": "Observed adoption"}
+    save_query_policy(tmp_path / "query-policy.json", policy)
+    assert client.check(args, method_ref=ref)["coverage"]["service"] == "disabled"
+    assert client.check({"objective": "Restore subtitle timing"}, method_ref=ref)["selection"] is None
+    for change in ({"tenantScopes": ["public"]}, {"requestedUses": ["development"]}):
+        save_query_policy(tmp_path / "query-policy.json", {**policy, **change})
+        denied = client.check(args, method_ref=ref)
+        assert denied["selection"] is None and denied["coverage"]["service"] == "disabled"
+    with pytest.raises(ObjectiveQueryError):
+        client.check({**args, "methodRef": ref})
+    (store / ref[7:] / "method.json").write_text("{}")
+    (store / other[7:] / "publication.json").write_text("{}")
+    for invalid in (ref, other, "method:" + "0" * 64, "../another", ""):
+        with pytest.raises(MethodCaptureError):
+            client.check(args, method_ref=invalid)
 
 
 @pytest.mark.parametrize("objective", ["Verify monitor wake", "Check network drivers", "Update package signing"])
