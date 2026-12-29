@@ -68,8 +68,14 @@ omarchy --service-use general-reuse`. To restore automatic local facts and
 the default use, run `limitless query-policy --device-runtime any --service-use
 derive-method`. Both keep the owner's existing search consent.
 
-Add `--format text` to `limitless check` to read the steps and checks in a
-terminal. The default output remains JSON. To save your own method privately,
+Add `--format text` to `limitless check` to read checks and limits before
+the steps. In JSON, review `selection.method.verification` first. A topic
+match can point in the wrong direction. For example, rechecking a change
+after a base revision moves is unnecessary for a title edit on an unchanged
+base. Skip an unsuitable method and, if useful, record `not-used` with
+`not-applicable` for the returned `queryRef`.
+
+The default output remains JSON. To save your own method privately,
 use `limitless remember < my-method.json` with the
 [sample fields](../examples/remember.json) and an accurate observed outcome.
 The command reads up to 64 KiB and creates no publication draft. Repeating

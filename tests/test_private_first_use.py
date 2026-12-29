@@ -66,6 +66,26 @@ def test_owner_can_recheck_a_correction_and_preview_only_that_revision(tmp_path)
     assert not list(tmp_path.rglob("draft.json"))
 
 
+def test_scope_precedes_instructions_for_a_moved_base_and_a_title_edit(tmp_path):
+    example = json.loads(EXAMPLE.read_bytes())
+    example["method"]["constraints"] = ["The reviewed base revision has moved."]
+    example["method"]["limitations"] = ["Skip a title-only edit on an unchanged base."]
+    cli(tmp_path, "remember", data=json.dumps(example).encode())
+    for objective in (example["title"], "The base branch is unchanged. Edit only the pull request title."):
+        args = ("check", "--objective", objective)
+        view = json.loads(cli(tmp_path, *args))
+        if view["selection"] is None:
+            # A future selector may abstain on the near miss.
+            assert objective != example["title"]
+            continue
+        method = view["selection"]["method"]
+        text = cli(tmp_path, *args, "--format", "text")
+        first_step = text.index("1. " + example["method"]["steps"][0]["instruction"])
+        assert all(text.index(item) < first_step for item in method["verification"])
+        assert example["method"]["limitations"][0] in text[:first_step]
+        assert all(step["expected"] in text[first_step:] for step in example["method"]["steps"])
+
+
 @pytest.mark.parametrize("bad", [b'{"a":1,"a":2}', b"\xff", b" " * 65537, b"9" * 10000, b"[]"])
 def test_private_input_is_bounded_and_strict(tmp_path, bad):
     cli(tmp_path, "remember", data=bad, status=2)

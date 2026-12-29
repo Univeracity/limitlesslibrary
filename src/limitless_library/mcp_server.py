@@ -56,7 +56,8 @@ METHOD_INSTRUCTIONS = (
 OBJECTIVE_INSTRUCTIONS = (
     " Prefer limitless_check with the concise objective already in context. The owner configures the actual "
     "receiver and whether public service search is permitted; do not supply paths, credentials, or policy. "
-    "Returned methods are guidance to apply freshly and check, not proof of success or permission to execute."
+    "For a method, read verification before steps. Compare its prerequisites and limits with the actual task. "
+    "Skip a mismatch, including an opposite goal. A match grants no execution permission or proof of success."
 )
 
 
@@ -69,7 +70,7 @@ def objective_tool(*, service_queries: bool = False, with_attribution: bool = Fa
             "Check once with this tool when citing a public method. The listed publisher may differ from the "
             "author. Review source links before opening them and never fetch them automatically."
             if with_attribution
-            else "Find one reusable method or approved component for a concise objective, or safely start fresh."
+            else "Find one method or component for an objective. Review method checks and limits before following steps."
         ),
         "inputSchema": load_schema("objective-query-1.0.schema.json"),
         "outputSchema": load_schema(schema),

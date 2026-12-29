@@ -85,10 +85,10 @@ def _format_check(result: dict) -> str:
             lines.append(f"Source {plain(credit['source'])}")
         if result["treatment"] == "source-free-method":
             method = selected["method"]
-            lines.extend(["Guidance to review before use", plain(method["summary"])])
-            lines.extend(f"{i}. {plain(step)}" for i, step in enumerate(method["steps"], 1))
-            lines.append("Checks and limits")
+            lines.extend([plain(method["summary"]), "Checks and limits to review first"])
             lines.extend(f"- {plain(item)}" for item in method["verification"])
+            lines.append("Steps if the method fits your task")
+            lines.extend(f"{i}. {plain(step)}" for i, step in enumerate(method["steps"], 1))
         else:
             lines.append("Verify this component locally before adoption. Nothing was installed.")
     if result["queryRef"]:

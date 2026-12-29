@@ -7,6 +7,8 @@
 - Opt into public method citations with `check --with-attribution` or
   `limitless-mcp --with-attribution`. The new 1.1 view projects the signed
   source and publisher. Existing tools and the default 1.0 result stay available.
+- Show checks and limits before steps in text output. Remind agents to skip
+  methods for a different goal. Search ranking and the JSON method stay unchanged.
 
 ## 0.1.0a2 - 2026-12-12
 
