@@ -277,7 +277,9 @@ def test_record_tampering_and_unsafe_storage_do_not_create_false_continuation(tm
     with pytest.raises(ObjectiveQueryError, match="changed"):
         load_query_record(tmp_path / "queries", view["queryRef"])
     instance.state_dir = tmp_path / "unsafe"
-    instance.state_dir.mkdir(mode=0o755)
+    instance.state_dir.mkdir(mode=0o700)
+    # A restrictive process umask would otherwise make the test directory private.
+    instance.state_dir.chmod(0o755)
     view = instance.check({"objective": "Observed adoption"})
     assert view["treatment"] == "source-free-method"
     assert view["queryRef"] is None and view["coverage"]["continuation"] == "unavailable"
@@ -496,6 +498,53 @@ def test_attributed_abstention_discloses_nothing(tmp_path, scenario, monkeypatch
     }[scenario]
     assert view["origin"] is view["selection"] is view["attribution"] is None
     assert "fixture" not in json.dumps(view) and transport.source not in json.dumps(view)
+
+
+def test_objective_tools_explain_fit_even_when_the_host_only_lists_tools(tmp_path):
+    instance = engine(tmp_path, connector_factory=no_service)
+    dispatcher = _dispatcher(
+        instance.catalog.catalog, objective_engine=instance, method_store=tmp_path / "methods", with_attribution=True
+    )
+    listing = dispatcher.handle({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+        "params": {"_meta": modern_metadata(client_name="objective-test", client_version="1")},
+    })
+    tools = {tool["name"]: tool for tool in listing["result"]["tools"]}
+    for instructions in (
+        dispatcher.instructions,
+        tools[OBJECTIVE_TOOL_NAME]["description"],
+        tools[ATTRIBUTED_TOOL_NAME]["description"],
+    ):
+        assert "verification before steps" in instructions and "opposite goal" in instructions
+    assert "never fetch" in tools[ATTRIBUTED_TOOL_NAME]["description"]
+    registration = tools[REGISTER_METHOD_TOOL_NAME]["description"]
+    assert "constraints" in registration and "limitations" in registration
+
+
+def test_long_legacy_method_keeps_all_checks_before_steps_without_changing_the_selection(tmp_path):
+    from limitless_library.cli import _format_check
+
+    method = {
+        "summary": "Restore a saved editor session.",
+        "verification": [f"Check workspace condition {n:02d}." for n in range(16)] + ["Skip a clean start."],
+        "steps": [f"Restore workspace item {n:02d}." for n in range(16)],
+    }
+    capsule = project_method_capsule(
+        capsule_id="capsule:workspace", offer_id="offer:workspace", version="1.0.0",
+        title="Restore a workspace", task_kind="editor-session", method=method,
+        compatibility={"constraints": [], "toolchain": {}},
+    )
+    folder = tmp_path / "catalog" / "workspace"
+    folder.mkdir(parents=True)
+    (folder / "capsule.json").write_bytes(canonical_json_bytes(capsule))
+    instance = engine(tmp_path, catalog=LocalCatalog(folder.parent), connector_factory=no_service)
+    result = instance.check({"objective": "Restore a workspace"})
+    text = _format_check(result)
+    first_step = text.index(method["steps"][0])
+    assert all(check in text[:first_step] for check in method["verification"])
+    assert all(step in text[first_step:] for step in method["steps"])
+    assert result["selection"]["method"] == method
+    validate_objective_result(result)
 
 
 def test_mcp_attribution_is_additive_and_owner_enabled(tmp_path):

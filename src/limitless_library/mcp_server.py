@@ -56,8 +56,11 @@ METHOD_INSTRUCTIONS = (
 OBJECTIVE_INSTRUCTIONS = (
     " Prefer limitless_check with the concise objective already in context. The owner configures the actual "
     "receiver and whether public service search is permitted; do not supply paths, credentials, or policy. "
-    "For a method, read verification before steps. Compare its prerequisites and limits with the actual task. "
-    "Skip a mismatch, including an opposite goal. A match grants no execution permission or proof of success."
+    "A match grants no execution permission or proof of success."
+)
+METHOD_FIT_GUIDANCE = (
+    " For a method, read verification before steps. Check the prerequisites and limits against the task. "
+    "Skip a mismatch, including an opposite goal."
 )
 
 
@@ -70,8 +73,8 @@ def objective_tool(*, service_queries: bool = False, with_attribution: bool = Fa
             "Check once with this tool when citing a public method. The listed publisher may differ from the "
             "author. Review source links before opening them and never fetch them automatically."
             if with_attribution
-            else "Find one method or component for an objective. Review method checks and limits before following steps."
-        ),
+            else "Find one method or component for an objective."
+        ) + METHOD_FIT_GUIDANCE,
         "inputSchema": load_schema("objective-query-1.0.schema.json"),
         "outputSchema": load_schema(schema),
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": service_queries},
@@ -113,7 +116,11 @@ def _register_method_tool(*, public_submission: bool = False) -> dict[str, Any]:
     return {
         "name": REGISTER_METHOD_TOOL_NAME,
         "title": "Register a reusable method",
-        "description": "After verified original work, save one concise source-free method locally; authorized public sharing queues separately.",
+        "description": (
+            "After verified original work, save one concise source-free method locally. When useful, describe "
+            "a prerequisite in constraints and a similar task to skip in limitations. "
+            "Public sharing queues separately only when authorized."
+        ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -245,7 +252,7 @@ def _dispatcher(
         server_name=SERVER_NAME,
         server_version=__version__,
         instructions=SERVER_INSTRUCTIONS
-        + (OBJECTIVE_INSTRUCTIONS if objective_engine is not None else "")
+        + (OBJECTIVE_INSTRUCTIONS + METHOD_FIT_GUIDANCE if objective_engine is not None else "")
         + (
             FEEDBACK_INSTRUCTIONS + SHARE_REVIEW_INSTRUCTIONS
             if objective_engine is not None and objective_engine.state_dir is not None else ""
