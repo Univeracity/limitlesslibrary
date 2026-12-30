@@ -274,19 +274,26 @@ def captured_method_capsules(store_path: Path) -> list[dict[str, Any]]:
     return capsules
 
 
+def _private_capture(store: Path, capture_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Read and project one original observation under the registration lock."""
+    with _capture_folders(store) as folders:
+        folder = store / capture_id
+        draft = folder / "publication.json"
+        if folder not in folders or draft.exists() or draft.is_symlink():
+            raise MethodCaptureError("expected a private capture without an existing public draft")
+        value = _checked_capture(folder)
+        return value, _project_capture(folder, value)
+
+
 def capture_for_review(store: Path, reference: str, digest: str) -> dict[str, Any]:
     """Resolve one local capture and verify the same projection that was selected."""
     match = re.fullmatch(r"offer:captured\.([0-9a-f]{64})", reference)
     if not match:
         raise MethodCaptureError("only original private captures can be prepared for sharing")
-    with _capture_folders(store) as folders:
-        folder = store / match[1]
-        if folder not in folders or (folder / "publication.json").exists():
-            raise MethodCaptureError("expected a private capture without an existing public draft")
-        value = _checked_capture(folder)
-        if _project_capture(folder, value)["capsuleDigest"] != digest:
-            raise MethodCaptureError("local capture no longer matches the checked selection")
-        return value
+    value, capsule = _private_capture(store, match[1])
+    if capsule["capsuleDigest"] != digest:
+        raise MethodCaptureError("local capture no longer matches the checked selection")
+    return value
 
 
 def _capture_fingerprint(store_path: Path) -> tuple:
@@ -335,6 +342,14 @@ class CapturedMethodCatalog:
                 self._combined = self.catalog.with_method_capsules(methods)
                 self._fingerprint = fingerprint
         return self._combined
+
+    def private_recheck_catalog(self, method_ref: str) -> LocalCatalog:
+        """Scope an owner recheck to one observation, before guidance deduplication."""
+        match = _METHOD_REF.fullmatch(method_ref) if isinstance(method_ref, str) else None
+        if match is None or self.store_path is None:
+            raise MethodCaptureError("expected a private methodRef from remember and a method store")
+        _, capsule = _private_capture(self.store_path, match[1])
+        return LocalCatalog.empty(self.store_path).with_method_capsules([capsule])
 
     def query_objective(self, objective: str, **options: Any) -> tuple[dict[str, Any] | None, bool]:
         """Return one match and whether the optional private store was complete."""

@@ -68,8 +68,14 @@ omarchy --service-use general-reuse`. To restore automatic local facts and
 the default use, run `limitless query-policy --device-runtime any --service-use
 derive-method`. Both keep the owner's existing search consent.
 
-Add `--format text` to `limitless check` to read the steps and checks in a
-terminal. The default output remains JSON. To save your own method privately,
+Add `--format text` to `limitless check` to read checks and limits before
+the steps. In JSON, review `selection.method.verification` first. A topic
+match can point in the wrong direction. For example, rechecking a change
+after a base revision moves is unnecessary for a title edit on an unchanged
+base. Skip an unsuitable method and, if useful, record `not-used` with
+`not-applicable` for the returned `queryRef`.
+
+The default output remains JSON. To save your own method privately,
 use `limitless remember < my-method.json` with the
 [sample fields](../examples/remember.json) and an accurate observed outcome.
 The command reads up to 64 KiB and creates no publication draft. Repeating
@@ -150,6 +156,39 @@ Its optional host writer lock is read-only and non-blocking. Owner receiver
 resolvers may add native facts for a dedicated local integration; explicit
 remote target configuration must take precedence over those host facts.
 
+## Cite a public method
+
+Request credit on the original check when you need to cite a method.
+
+```sh
+limitless check --with-attribution --objective "Verify observed adoption"
+```
+
+Python callers can use `engine.check({"objective": goal}, with_attribution=True)`.
+Starting `limitless-mcp --with-attribution` adds `limitless_check_with_attribution`
+alongside the unchanged `limitless_check`. Call one tool for a given search.
+Both take only the objective. All three interfaces keep the owner's existing
+search policy. This option never enables hosted search or fetches a source URL.
+
+The opt-in [1.1 result](../src/limitless_library/schemas/objective-result-1.1.schema.json)
+adds one top-level field covered by `resultDigest`. For a signed public method,
+it can look like this even when private continuation storage is unavailable.
+
+```json
+{"attribution":{"source":"https://example.com/method","publisher":"Example Library"}}
+```
+
+These are the source and publisher listed in the verified response. The
+source can be a catalog landing page. The publisher may differ from the
+original author. Keep independent author credits and evidence links when you
+have them. Treat links as untrusted data and review them before opening.
+
+`attribution` is null for local results, exact components, abstentions, and
+responses whose authorized audience is anything other than public alone.
+The client also withholds the pair if the source includes query parameters
+or cannot be displayed as a plain HTTPS link. The default 1.0 result omits
+the field entirely. Both versions retain the 32 KiB bound.
+
 ## Shared draft registration
 
 Host integrations can call `method_drafts.register_draft` with an owner-selected
@@ -207,6 +246,22 @@ have put into the method yourself. Discard the preview to decline. For edits,
 capture the corrected method and check it again. Conflicting failures require
 a fresh check. Service results, queued contributions and native plugin drafts
 are ineligible.
+
+Two versions with the same title and summary can tie. Ordinary search
+abstains in that case. Keep the corrected capture's `methodRef` from
+`remember` and use it to limit the next check to that exact observation.
+
+```sh
+limitless remember < corrected.json
+limitless check --method-ref "$METHOD_REF" --objective "Recheck a pull request after the base branch moves"
+```
+
+This owner option checks only the named private capture. It checks the
+objective, receiver and local policy as usual and never searches the service.
+Local coverage refers to that capture alone. A missing, damaged or already
+queued capture fails the command. No older observation is changed. Inspect
+the returned guidance, perform the checks and use the **new** `queryRef`
+for the outcome and preview above.
 
 Only if you have authority to dedicate the method to CC0 and intend to allow
 both general reuse and derivation, confirm the exact preview's `reviewDigest`.

@@ -35,6 +35,7 @@ SERVER_NAME = "limitless-library"
 TOOL_NAME = "limitless_query_before_work"
 REGISTER_METHOD_TOOL_NAME = "limitless_register_method"
 OBJECTIVE_TOOL_NAME = "limitless_check"
+ATTRIBUTED_TOOL_NAME = "limitless_check_with_attribution"
 FEEDBACK_TOOL_NAME = "limitless_record_outcome"
 FEEDBACK_INSTRUCTIONS = (
     " Record actual fresh-use outcomes with limitless_record_outcome when a queryRef is available."
@@ -55,17 +56,27 @@ METHOD_INSTRUCTIONS = (
 OBJECTIVE_INSTRUCTIONS = (
     " Prefer limitless_check with the concise objective already in context. The owner configures the actual "
     "receiver and whether public service search is permitted; do not supply paths, credentials, or policy. "
-    "Returned methods are guidance to apply freshly and check, not proof of success or permission to execute."
+    "A match grants no execution permission or proof of success."
+)
+METHOD_FIT_GUIDANCE = (
+    " For a method, read verification before steps. Check the prerequisites and limits against the task. "
+    "Skip a mismatch, including an opposite goal."
 )
 
 
-def objective_tool(*, service_queries: bool = False) -> dict[str, Any]:
+def objective_tool(*, service_queries: bool = False, with_attribution: bool = False) -> dict[str, Any]:
+    schema = "objective-result-1.1.schema.json" if with_attribution else "objective-result-1.0.schema.json"
     return {
-        "name": OBJECTIVE_TOOL_NAME,
-        "title": "Check before work",
-        "description": "Find one reusable method or approved component for a concise objective, or safely start fresh.",
+        "name": ATTRIBUTED_TOOL_NAME if with_attribution else OBJECTIVE_TOOL_NAME,
+        "title": "Check with attribution" if with_attribution else "Check before work",
+        "description": (
+            "Check once with this tool when citing a public method. The listed publisher may differ from the "
+            "author. Review source links before opening them and never fetch them automatically."
+            if with_attribution
+            else "Find one method or component for an objective."
+        ) + METHOD_FIT_GUIDANCE,
         "inputSchema": load_schema("objective-query-1.0.schema.json"),
-        "outputSchema": load_schema("objective-result-1.0.schema.json"),
+        "outputSchema": load_schema(schema),
         "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": service_queries},
     }
 
@@ -105,7 +116,11 @@ def _register_method_tool(*, public_submission: bool = False) -> dict[str, Any]:
     return {
         "name": REGISTER_METHOD_TOOL_NAME,
         "title": "Register a reusable method",
-        "description": "After verified original work, save one concise source-free method locally; authorized public sharing queues separately.",
+        "description": (
+            "After verified original work, save one concise source-free method locally. When useful, describe "
+            "a prerequisite in constraints and a similar task to skip in limitations. "
+            "Public sharing queues separately only when authorized."
+        ),
         "inputSchema": {
             "type": "object",
             "additionalProperties": False,
@@ -193,6 +208,7 @@ def _dispatcher(
     method_store: Path | None = None,
     public_method_policy_digest: str | None = None,
     objective_engine: ObjectiveQueryEngine | None = None,
+    with_attribution: bool = False,
 ) -> McpToolDispatcher:
     captured_catalog = (
         objective_engine.catalog if objective_engine is not None else CapturedMethodCatalog(registry, method_store)
@@ -204,9 +220,11 @@ def _dispatcher(
                 return record_method_feedback(objective_engine.state_dir, arguments)
             except (MethodFeedbackError, OSError, ValueError) as error:
                 raise McpToolCallError(str(error)) from error
-        if name == OBJECTIVE_TOOL_NAME and objective_engine is not None:
+        if objective_engine is not None and (
+            name == OBJECTIVE_TOOL_NAME or (with_attribution and name == ATTRIBUTED_TOOL_NAME)
+        ):
             try:
-                return objective_engine.check(arguments)
+                return objective_engine.check(arguments, with_attribution=name == ATTRIBUTED_TOOL_NAME)
             except (ObjectiveQueryError, QueryPolicyError, OSError) as error:
                 raise McpToolCallError(str(error)) from error
         if name == TOOL_NAME:
@@ -224,6 +242,8 @@ def _dispatcher(
     tools = [_tool()]
     if objective_engine is not None:
         tools.append(objective_tool(service_queries=True))
+        if with_attribution:
+            tools.append(objective_tool(service_queries=True, with_attribution=True))
         if objective_engine.state_dir is not None:
             tools.append(feedback_tool())
     if method_store is not None:
@@ -232,7 +252,7 @@ def _dispatcher(
         server_name=SERVER_NAME,
         server_version=__version__,
         instructions=SERVER_INSTRUCTIONS
-        + (OBJECTIVE_INSTRUCTIONS if objective_engine is not None else "")
+        + (OBJECTIVE_INSTRUCTIONS + METHOD_FIT_GUIDANCE if objective_engine is not None else "")
         + (
             FEEDBACK_INSTRUCTIONS + SHARE_REVIEW_INSTRUCTIONS
             if objective_engine is not None and objective_engine.state_dir is not None else ""
@@ -266,6 +286,10 @@ def main() -> None:
     parser.add_argument("--method-store", type=Path, help="private local method store (defaults to XDG data home)")
     parser.add_argument("--query-policy", type=Path, help="separate owner policy for objective/service queries")
     parser.add_argument("--query-state", type=Path, help="private query continuations; never artifact installation")
+    parser.add_argument(
+        "--with-attribution", action="store_true",
+        help="also offer limitless_check_with_attribution for public method citations",
+    )
     parser.add_argument(
         "--submit-methods-publicly",
         action="store_true",
@@ -312,6 +336,7 @@ def main() -> None:
             method_store=method_store,
             public_method_policy_digest=args.public_method_policy_digest,
             objective_engine=objective_engine,
+            with_attribution=args.with_attribution,
         )
     )
     if args.submit_methods_publicly and method_store.is_dir():

@@ -75,9 +75,27 @@ def load_query_record(root: Path, reference: str) -> dict[str, Any]:
     return record["payload"]
 
 
+def _public_attribution(verified: dict[str, Any] | None) -> dict[str, str] | None:
+    """Project only public method credit from the connector's verified response."""
+    if (
+        verified is None or verified["treatment"] != "source-free-method"
+        or verified.get("authorizedAudiences") != ["public"]
+    ):
+        return None
+    provenance = verified["selection"]["provenance"]
+    # The signed source is HTTPS, but its query could carry access parameters.
+    # Omit the pair instead of presenting a rewritten URL as the signed source.
+    source = provenance["source"]
+    if not re.fullmatch(r"https://[^/@?#\\\s]+(?:/[^?#\\\s]*)?", source):
+        return None
+    return {"source": source, "publisher": provenance["publisher"]}
+
+
 def validate_objective_result(value: dict[str, Any]) -> dict[str, Any]:
     try:
-        validate(value, "objective-result-1.0.schema.json", "objective result")
+        attributed = isinstance(value, dict) and value.get("schemaVersion") == "limitless.objective-result/1.1"
+        schema = "objective-result-1.1.schema.json" if attributed else "objective-result-1.0.schema.json"
+        validate(value, schema, "objective result")
         if value["resultDigest"] != sha256_json(without(value, "resultDigest")):
             raise ObjectiveQueryError("objective result digest differs")
         if len(canonical_json_bytes(value)) > MAX_VIEW_BYTES:
@@ -122,7 +140,12 @@ class ObjectiveQueryEngine:
             self._connector = self._factory()
         return self._connector
 
-    def check(self, arguments: dict[str, Any]) -> dict[str, Any]:
+    def check(
+        self, arguments: dict[str, Any], *, method_ref: str | None = None, with_attribution: bool = False
+    ) -> dict[str, Any]:
+        """Only an owner can scope the check to a capture, outside agent arguments."""
+        if not isinstance(with_attribution, bool):
+            raise ObjectiveQueryError("with_attribution must be boolean")
         try:
             validate(arguments, "objective-query-1.0.schema.json", "objective query")
             objective = arguments["objective"].strip()
@@ -133,14 +156,19 @@ class ObjectiveQueryEngine:
         except (SchemaError, QueryPolicyError) as error:
             raise ObjectiveQueryError(str(error)) from error
         evaluated_at = self._now()
-        match, complete = self.catalog.query_objective(
-            objective,
-            receiver=receiver,
-            requested_uses=tuple(policy["requestedUses"]),
-            tenant_scopes=tuple(policy["tenantScopes"]),
-            evaluated_at=evaluated_at,
-            allow_exact=policy["allowExact"] and policy["localReceiver"] is not None,
-        )
+        options = {
+            "receiver": receiver,
+            "requested_uses": tuple(policy["requestedUses"]),
+            "tenant_scopes": tuple(policy["tenantScopes"]),
+            "evaluated_at": evaluated_at,
+            "allow_exact": policy["allowExact"] and policy["localReceiver"] is not None,
+        }
+        use_service = method_ref is None and policy["executionMode"] == "service"
+        if method_ref is None:
+            match, complete = self.catalog.query_objective(objective, **options)
+        else:
+            scoped = self.catalog.private_recheck_catalog(method_ref)
+            match, complete = scoped.query_objective(objective, **options), True
         coverage = {"local": "complete" if complete else "partial", "service": "disabled", "continuation": "available"}
         selection = None
         origin = None
@@ -163,9 +191,9 @@ class ObjectiveQueryEngine:
                 "license": chosen["capsule"]["license"],
                 "method": chosen["offer"]["method"],
             }
-            if policy["executionMode"] == "service":
+            if use_service:
                 coverage["service"] = "not-needed"
-        elif policy["executionMode"] == "service":
+        elif use_service:
             try:
                 connector = self._service()
                 query = connector.build_query(
@@ -224,6 +252,9 @@ class ObjectiveQueryEngine:
             "coverage": coverage,
             "reason": reason,
         }
+        if with_attribution:
+            view["schemaVersion"] = "limitless.objective-result/1.1"
+            view["attribution"] = _public_attribution(service_result)
         if len(canonical_json_bytes({**view, "resultDigest": "sha256:" + "0" * 64})) > MAX_VIEW_BYTES:
             view.update(
                 {
@@ -235,6 +266,8 @@ class ObjectiveQueryEngine:
                 }
             )
             view["assurance"]["selectionIntegrity"] = "not-applicable"
+            if with_attribution:
+                view["attribution"] = None
             match = query = service_result = None
         payload = {
             "objective": objective,
@@ -246,6 +279,8 @@ class ObjectiveQueryEngine:
             "serviceQuery": query,
             "serviceResult": service_result,
         }
+        if method_ref is not None:
+            payload["requestedMethodRef"] = method_ref
         try:
             if self.state_dir is None or os.name != "posix":
                 raise ObjectiveQueryError("private continuation storage is unavailable")

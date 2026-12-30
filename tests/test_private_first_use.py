@@ -36,11 +36,54 @@ def test_private_first_use(tmp_path):
     result = json.loads(cli(tmp_path, *args))
     assert result["origin"] == "local" and result["coverage"]["service"] == "disabled"
     assert result["assurance"]["outcome"] == "not-asserted"
+    attributed = json.loads(cli(tmp_path, *args, "--with-attribution"))
+    assert attributed["schemaVersion"] == "limitless.objective-result/1.1"
+    assert attributed["attribution"] is None and attributed["selection"] == result["selection"]
     text = cli(tmp_path, *args, "--format", "text")
     assert result["selection"]["title"] in text and "Passing CI alone" in text
     assert "No safe match" in cli(tmp_path, "check", *store, "--objective", "Align subtitle timestamps",
                                  "--format", "text")
     assert not list(tmp_path.rglob("publication.json"))
+
+
+def test_owner_can_recheck_a_correction_and_preview_only_that_revision(tmp_path):
+    value = json.loads(EXAMPLE.read_bytes())
+    original = json.loads(cli(tmp_path, "remember", data=EXAMPLE.read_bytes()))
+    check = ("check", "--objective", value["title"])
+    first = json.loads(cli(tmp_path, *check))
+    value["method"]["limitations"] = ["Only after reviewing the dependency diff."]
+    corrected = json.loads(cli(tmp_path, "remember", data=json.dumps(value).encode()))
+    assert original["methodRef"] != corrected["methodRef"]
+    assert json.loads(cli(tmp_path, *check))["reason"] == "no-safe-selection"
+
+    fresh = json.loads(cli(tmp_path, *check, "--method-ref", corrected["methodRef"]))
+    assert fresh["queryRef"] and fresh["queryRef"] != first["queryRef"]
+    assert fresh["selection"]["reference"] == "offer:captured." + corrected["methodRef"][7:]
+    feedback = json.loads(cli(tmp_path, "record-outcome", "--checks-passed", fresh["queryRef"]))
+    preview = json.loads(cli(tmp_path, "prepare-share", "--feedback-ref", feedback["feedbackRef"]))
+    assert preview["proposal"]["method"] == value["method"]
+    assert not list(tmp_path.rglob("publication.json"))
+    assert not list(tmp_path.rglob("draft.json"))
+
+
+def test_scope_precedes_instructions_for_a_moved_base_and_a_title_edit(tmp_path):
+    example = json.loads(EXAMPLE.read_bytes())
+    example["method"]["constraints"] = ["The reviewed base revision has moved."]
+    example["method"]["limitations"] = ["Skip a title-only edit on an unchanged base."]
+    cli(tmp_path, "remember", data=json.dumps(example).encode())
+    for objective in (example["title"], "The base branch is unchanged. Edit only the pull request title."):
+        args = ("check", "--objective", objective)
+        view = json.loads(cli(tmp_path, *args))
+        if view["selection"] is None:
+            # A future selector may abstain on the near miss.
+            assert objective != example["title"]
+            continue
+        method = view["selection"]["method"]
+        text = cli(tmp_path, *args, "--format", "text")
+        first_step = text.index("1. " + example["method"]["steps"][0]["instruction"])
+        assert all(text.index(item) < first_step for item in method["verification"])
+        assert example["method"]["limitations"][0] in text[:first_step]
+        assert all(step["expected"] in text[first_step:] for step in example["method"]["steps"])
 
 
 @pytest.mark.parametrize("bad", [b'{"a":1,"a":2}', b"\xff", b" " * 65537, b"9" * 10000, b"[]"])
